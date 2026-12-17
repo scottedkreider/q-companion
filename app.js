@@ -947,6 +947,7 @@ function renderHistory(app) {
             : '<div class="empty-history">No saved games yet.</div>'
         }
       </div>
+      ${QCCloud.markup}
       <div class="sticky-actions ${hasActiveGame ? "" : "single-action"}" aria-label="History navigation">
         ${hasActiveGame ? '<button class="ghost" data-action="start-screen">Start Screen</button>' : ""}
         <button class="primary" data-action="back">${escapeHtml(hasActiveGame ? "Return to Game" : backLabel)}</button>
@@ -954,6 +955,15 @@ function renderHistory(app) {
     </section>
   `;
 
+  QCCloud.bind(app.querySelector("[data-archive-tools]"), {
+    storageKey: BRAND.gameArchiveKey,
+    onRestored(message) {
+      if (state.screen !== "history") return;
+      render();
+      const panel = document.querySelector("[data-archive-tools]");
+      if (panel) { panel.open = true; panel.querySelector("[data-status]").textContent = message; }
+    },
+  });
   bind("[data-action='back']", "click", () => setState({ screen: hasActiveGame ? "game" : getHistoryBackScreen(), returnScreen: "start" }));
   bind("[data-action='start-screen']", "click", () => setState({ screen: "start", returnScreen: "start" }));
   document.querySelectorAll("[data-history-id]").forEach((button) => {
@@ -1503,7 +1513,7 @@ function autoSaveCompletedGame() {
 function makeGameSnapshot({ title, notes }) {
   const existingGame = state.recordedGameId ? GAME_ARCHIVE_ADAPTER.find(state.recordedGameId) : null;
   const now = new Date().toISOString();
-  return QC.makeGameSnapshot(state, { existingGame, now, title, notes });
+  return QC.makeGameSnapshot(state, { existingGame, now, title, notes, id: window.crypto?.randomUUID?.() });
 }
 
 function makeGameTitle(gameState) {

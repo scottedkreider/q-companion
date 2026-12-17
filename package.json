@@ -2,6 +2,9 @@
   "scripts": {
     "phone": "node scripts/phone-server.js",
     "phone:lan": "node scripts/phone-server.js --lan",
-    "test": "node tests/core.test.js"
+    "test": "node tests/core.test.js && node --test tests/archive.test.js"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "1.2.1"
   }
 }

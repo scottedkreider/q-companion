@@ -99,3 +99,9 @@ Enter the total base score for the current turn, then use bonus buttons if neede
 - Backend storage adapter
 - Lightweight installable PWA support
 - Different game flavors using the same scorekeeping shell with tuned setup, labels, scoring shortcuts, and end-game flows
+
+## Optional archive backup (single-owner pilot)
+
+Open Game History → Backup & restore. Export/import JSON works without cloud credentials. The cloud uses explicit backup snapshots, not automatic sync. Enter the private owner key for each visit to the backup panel. No active game or preference is uploaded. Restore/import merges new IDs, skips identical records and preserves local copies of conflicting IDs; neither replaces active state. Keep an independent JSON export before any restore. A preview has its own localStorage origin; export from the existing production app/browser when that capability becomes available or use a synthetic game on the preview. No existing data is uploaded automatically.
+
+The API uses one owner namespace and a high-entropy key stored server-side. It is not a multi-user sign-in system. Do not share the key or paste it in GitHub/chat. Configure QC_OWNER_KEY and QC_DATABASE_URL only for the intended environment, using a restricted database role. Apply db/migrations/001_archive.sql. Use a separate database for production. No secrets are checked in. API responses are not cached. Cloud backup accepts archives up to 500 KB and 100 snapshots per owner; at the cap it refuses new snapshots rather than deleting history. Identical latest backups are skipped. For a future provider implement list(owner), get(owner,id), save(owner,archive) in the server storage adapter. The frontend and archive format are independent of Neon.
