@@ -39,7 +39,7 @@ const STORAGE_ADAPTER = {
   schemaVersion: 1,
   load() {
     try {
-      const raw = window.localStorage.getItem(BRAND.storageKey);
+      const raw = window.localStorage.getItem(QCAccount.key(BRAND.storageKey));
       const saved = raw ? JSON.parse(raw) : null;
       if (!saved) return null;
       return saved.game || saved;
@@ -51,7 +51,7 @@ const STORAGE_ADAPTER = {
   save(data) {
     try {
       window.localStorage.setItem(
-        BRAND.storageKey,
+        QCAccount.key(BRAND.storageKey),
         JSON.stringify({
           schemaVersion: this.schemaVersion,
           savedAt: new Date().toISOString(),
@@ -64,7 +64,7 @@ const STORAGE_ADAPTER = {
   },
   clear() {
     try {
-      window.localStorage.removeItem(BRAND.storageKey);
+      window.localStorage.removeItem(QCAccount.key(BRAND.storageKey));
     } catch (error) {
       console.warn("Could not clear saved game.", error);
     }
@@ -74,7 +74,7 @@ const STORAGE_ADAPTER = {
 const PLAYER_NAMES_ADAPTER = {
   load() {
     try {
-      const raw = window.localStorage.getItem(BRAND.playerNamesKey);
+      const raw = window.localStorage.getItem(QCAccount.key(BRAND.playerNamesKey));
       const saved = raw ? JSON.parse(raw) : null;
       return Array.isArray(saved?.names) ? saved.names : [];
     } catch (error) {
@@ -85,7 +85,7 @@ const PLAYER_NAMES_ADAPTER = {
   save(names) {
     try {
       window.localStorage.setItem(
-        BRAND.playerNamesKey,
+        QCAccount.key(BRAND.playerNamesKey),
         JSON.stringify({
           schemaVersion: 1,
           savedAt: new Date().toISOString(),
@@ -98,7 +98,7 @@ const PLAYER_NAMES_ADAPTER = {
   },
   clear() {
     try {
-      window.localStorage.removeItem(BRAND.playerNamesKey);
+      window.localStorage.removeItem(QCAccount.key(BRAND.playerNamesKey));
     } catch (error) {
       console.warn("Could not clear recent player names.", error);
     }
@@ -188,43 +188,21 @@ const SAVE_MODE_ADAPTER = {
 
 const GAME_ARCHIVE_ADAPTER = {
   load() {
-    try {
-      const raw = window.localStorage.getItem(BRAND.gameArchiveKey);
-      const saved = raw ? JSON.parse(raw) : null;
-      return Array.isArray(saved?.games) ? saved.games : [];
-    } catch (error) {
-      console.warn("Could not load game history.", error);
-      return [];
-    }
+    try { return QCAccount.read().games; }
+    catch (error) { console.warn("Could not load game history.", error); return []; }
   },
   save(games) {
-    try {
-      window.localStorage.setItem(
-        BRAND.gameArchiveKey,
-        JSON.stringify({
-          schemaVersion: 1,
-          savedAt: new Date().toISOString(),
-          games,
-        })
-      );
-    } catch (error) {
-      console.warn("Could not save game history.", error);
-    }
+    try { QCAccount.saveGames(games); QCBackup.schedule(); return true; }
+    catch (error) { window.alert("Game history could not be saved: " + error.message); return false; }
   },
   upsert(game) {
     const games = this.load();
-    const index = games.findIndex((item) => item.id === game.id);
-    const nextGames = index >= 0 ? games.map((item) => (item.id === game.id ? game : item)) : [game, ...games];
-    this.save(nextGames);
-    return game;
+    const index = games.findIndex(item => item.id === game.id);
+    const nextGames = index >= 0 ? games.map(item => item.id === game.id ? game : item) : [game, ...games];
+    return this.save(nextGames) ? game : null;
   },
-  find(id) {
-    return this.load().find((game) => game.id === id) || null;
-  },
-  delete(id) {
-    const nextGames = this.load().filter((game) => game.id !== id);
-    this.save(nextGames);
-  },
+  find(id) { return this.load().find(game => game.id === id) || null; },
+  delete(id) { return this.save(this.load().filter(game => game.id !== id)); },
 };
 
 const initialState = () =>
@@ -241,6 +219,22 @@ const PRESS_TIMERS = new WeakMap();
 document.addEventListener("DOMContentLoaded", () => {
   document.title = BRAND.appName;
   render();
+  QCBackup.init({
+    onScope(owner) {
+      if (owner === QCAccount.scope()) return;
+      persist();
+      QCAccount.setScope(owner);
+      const previous = hydrateState(STORAGE_ADAPTER.load()) || initialState();
+      state = { ...previous, screen: "start", historySelectedId: null,
+        editingTurnId: null, deleteHistoryArmedId: null, startGameArmed: false };
+      persist();
+      render();
+    },
+    onChange() { QCCloud.refresh(); },
+  });
+  window.addEventListener("qc-archive-refresh", () => {
+    if (["history","start"].includes(state.screen)) render();
+  });
 });
 
 document.addEventListener("keydown", (event) => {
@@ -309,6 +303,7 @@ function render(options = {}) {
   if (state.screen === "history") renderHistory(app);
   if (state.screen === "historyDetail") renderHistoryDetail(app);
   if (state.screen === "editHistoryNotes") renderEditHistoryNotes(app);
+  QCCloud.refresh();
   document.querySelectorAll("[data-action='main-menu']").forEach((button) => {
     button.addEventListener("click", goToMainMenu);
   });
@@ -336,6 +331,7 @@ function renderStart(app) {
         ${renderSaveModePicker()}
         ${renderThemeMenu()}
       </div>
+      ${QCCloud.summary}
       ${BRAND.showDisclaimer ? `<p class="disclaimer">${escapeHtml(BRAND.disclaimer)}</p>` : ""}
     </section>
   `;
@@ -956,7 +952,6 @@ function renderHistory(app) {
   `;
 
   QCCloud.bind(app.querySelector("[data-archive-tools]"), {
-    storageKey: BRAND.gameArchiveKey,
     onRestored(message) {
       if (state.screen !== "history") return;
       render();
@@ -1137,7 +1132,7 @@ function saveScoreEdit(event) {
 }
 
 function deleteHistoryGame(gameId) {
-  GAME_ARCHIVE_ADAPTER.delete(gameId);
+  if (!GAME_ARCHIVE_ADAPTER.delete(gameId)) return;
   setState({
     screen: "history",
     historySelectedId: null,
@@ -1478,7 +1473,7 @@ function saveRecordedGame(event) {
   const title = state.finalGameTitle || makeGameTitle(state);
   const notes = String(form.get("notes") || "").trim();
   const savedGame = makeGameSnapshot({ title, notes });
-  GAME_ARCHIVE_ADAPTER.upsert(savedGame);
+  if (!GAME_ARCHIVE_ADAPTER.upsert(savedGame)) return;
   setState({ recordedGameId: savedGame.id, screen: state.returnScreen || "results" });
 }
 
@@ -1488,7 +1483,7 @@ function saveHistoryNotes(event) {
   if (!game) return;
   const form = new FormData(event.currentTarget);
   const notes = String(form.get("notes") || "").trim();
-  GAME_ARCHIVE_ADAPTER.upsert({ ...game, notes });
+  if (!GAME_ARCHIVE_ADAPTER.upsert({ ...game, notes, updatedAt: new Date().toISOString() })) return;
   setState({ screen: "historyDetail" });
 }
 
@@ -1498,7 +1493,7 @@ function saveFinalTitle(event) {
   const finalGameTitle = String(form.get("title") || "").trim() || makeGameTitle(state);
   if (state.recordedGameId) {
     const game = GAME_ARCHIVE_ADAPTER.find(state.recordedGameId);
-    if (game) GAME_ARCHIVE_ADAPTER.upsert({ ...game, title: finalGameTitle, updatedAt: new Date().toISOString() });
+    if (game && !GAME_ARCHIVE_ADAPTER.upsert({ ...game, title: finalGameTitle, updatedAt: new Date().toISOString() })) return;
   }
   setState({ finalGameTitle, editingFinalTitle: false });
 }
@@ -1506,7 +1501,7 @@ function saveFinalTitle(event) {
 function autoSaveCompletedGame() {
   if (!state.gameOver || state.recordedGameId || !state.players.length) return;
   const savedGame = makeGameSnapshot({ title: state.finalGameTitle || makeGameTitle(state), notes: "" });
-  GAME_ARCHIVE_ADAPTER.upsert(savedGame);
+  if (!GAME_ARCHIVE_ADAPTER.upsert(savedGame)) return;
   setState({ recordedGameId: savedGame.id });
 }
 

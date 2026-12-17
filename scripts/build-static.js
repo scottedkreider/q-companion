@@ -1,8 +1,5 @@
-const fs = require("node:fs");
-const path = require("node:path");
-const output = path.join(__dirname, "..", "public");
-fs.mkdirSync(output, { recursive: true });
-for (const file of ["index.html", "styles.css", "core.js", "archive-format.js", "cloud.js", "app.js"]) {
-  fs.copyFileSync(path.join(__dirname, "..", file), path.join(output, file));
-}
-console.log("Static app copied to public/");
+const fs=require("node:fs"),path=require("node:path"),esbuild=require("esbuild");
+const output=path.join(__dirname,"..","public");fs.mkdirSync(output,{recursive:true});
+for(const file of ["index.html","styles.css","core.js","archive-format.js","account-storage.js","backup-queue.js","cloud.js","app.js"])fs.copyFileSync(path.join(__dirname,"..",file),path.join(output,file));
+esbuild.buildSync({entryPoints:[path.join(__dirname,"..","auth-client.mjs")],bundle:true,format:"esm",platform:"browser",target:"es2022",outfile:path.join(output,"auth-bundle.js"),define:{__QC_AUTH_URL__:JSON.stringify(process.env.NEON_AUTH_BASE_URL||"")},minify:true});
+console.log("Static application and optional auth bundle built.");

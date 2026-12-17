@@ -3025,3 +3025,5 @@ input:focus-visible {
 [data-archive-tools] [hidden] { display: none !important; }
 [data-archive-tools] summary { cursor: pointer; font-weight: 600; }
 [data-archive-tools] select { width: 100%; }
+
+[data-cloud-account] { text-align:left; } [data-cloud-account] button { margin-top: .35rem; } [data-cloud-library] select,[data-conflicts] select { width:100%; } [data-archive-tools] [hidden] { display:none !important; }
