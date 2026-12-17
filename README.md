@@ -44,10 +44,9 @@ Recent player names are saved separately from the active game, so starting a new
 
 Finished games can be saved to a separate game history archive. The archive is read-only browsing: opening an old game never replaces the currently tracked active game.
 
-The start screen offers two save modes:
+Finished games automatically enter the account’s local Game History, including while offline or while cloud backup is paused. Cloud backup requires separate consent.
 
-- `Sessionless`: games are only saved if the user chooses `Save Game` on the final results screen.
-- `Save All Games`: every finished game is automatically saved at the end.
+Guests default to `Save All Games` and can choose `Sessionless` on the start screen. In Sessionless mode, guests can save individual games from the results screen with `Save Game` or by saving notes. The browser remembers the guest’s explicit preference.
 
 ## MVP Features
 
