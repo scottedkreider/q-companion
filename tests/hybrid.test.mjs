@@ -31,7 +31,7 @@ test("manual restore is additive, records revisions and preserves conflicting lo
 });
 test("cloud deletion pauses or blocks re-upload and leaves local data",()=>{
  const {account:a}=local();a.setScope("A");a.enable("A",false);a.saveGames([game]);a.blockDeleted("A",null);
- assert.equal(a.read().sync.enabled,false);assert.equal(a.read().games.length,1);a.enable("A",false);assert.equal(a.pending("A").length,0);
+ assert.equal(a.read().sync.enabled,false);assert.equal(a.read().games.length,1);assert.equal(a.read().sync.records[a.tag(game.id)].localOnly,true);a.enable("A",false);assert.equal(a.pending("A").length,0);
 });
 test("signed JWT must have correct issuer, audience, role, expiry, verified identity and expected owner",async()=>{
  const {privateKey,publicKey}=await generateKeyPair("EdDSA");

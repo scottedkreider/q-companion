@@ -107,13 +107,13 @@
        if(remote.id!==id||remote.game.id!==id)throw Error("Mismatched cloud game.");
        data.games[i]=remote.game;data.sync.records[k]={revision:remote.revision,dirty:false};
      }else{
-       data.sync.records[k]={...(data.sync.records[k]||{}),dirty:false,blocked:"deleted"};
+       data.sync.records[k]={...(data.sync.records[k]||{}),dirty:false,blocked:"deleted",localOnly:true};
      }
    });
  }
  function blockDeleted(owner,id){
    return update(owner,data=>{
-     for(const g of data.games)if(id===null||g.id===id)data.sync.records[tag(g.id)]={...(data.sync.records[tag(g.id)]||{}),dirty:false,blocked:"deleted"};
+     for(const g of data.games)if(id===null||g.id===id)data.sync.records[tag(g.id)]={...(data.sync.records[tag(g.id)]||{}),dirty:false,blocked:"deleted",localOnly:true};
      if(id===null)data.sync.enabled=false;
    });
  }

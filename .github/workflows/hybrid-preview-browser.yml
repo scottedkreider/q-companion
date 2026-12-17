@@ -1,0 +1,19 @@
+name: Hybrid preview browser tests
+on:
+  push:
+    branches: [feature/hybrid-cloud-auth]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mobile-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: node scripts/build-static.js
+      - run: node tests/hybrid-browser.mjs

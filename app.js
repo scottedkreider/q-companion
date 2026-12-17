@@ -221,7 +221,9 @@ document.addEventListener("DOMContentLoaded", () => {
   render();
   QCBackup.init({
     onScope(owner) {
-      if (owner === QCAccount.scope()) return;
+      if (owner === QCAccount.scope()) return true;
+      // Never switch a local game or an unsaved form out from under ongoing gameplay.
+      if (!["start","history"].includes(state.screen)) return false;
       persist();
       QCAccount.setScope(owner);
       const previous = hydrateState(STORAGE_ADAPTER.load()) || initialState();
@@ -229,6 +231,7 @@ document.addEventListener("DOMContentLoaded", () => {
         editingTurnId: null, deleteHistoryArmedId: null, startGameArmed: false };
       persist();
       render();
+      return true;
     },
     onChange() { QCCloud.refresh(); },
   });
@@ -304,6 +307,7 @@ function render(options = {}) {
   if (state.screen === "historyDetail") renderHistoryDetail(app);
   if (state.screen === "editHistoryNotes") renderEditHistoryNotes(app);
   QCCloud.refresh();
+  if (["start","history"].includes(state.screen)) queueMicrotask(() => QCBackup.resumeScope());
   document.querySelectorAll("[data-action='main-menu']").forEach((button) => {
     button.addEventListener("click", goToMainMenu);
   });

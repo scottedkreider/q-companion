@@ -25,7 +25,7 @@
      if(!s.signedIn){if(s.available)button(node,"Sign in with Google",run(()=>B.signIn()));if(s.localAccount)button(node,"Switch to guest on this device",run(()=>B.guest()));}
      else{
        if(!s.enabled){
-         const count=C.read("").games.length;
+         let count=0;try{count=C.read("").games.length;}catch{line(node,"Guest archive could not be read. Existing data has not been changed.");}
          if(count)button(node,"Enable backup & copy "+count+" guest games",run(()=>{if(root.confirm("Copy guest games into this account and enable automatic backup? Guest originals stay on this device.")){B.enable(true);root.dispatchEvent(new Event("qc-archive-refresh"));}}));
          button(node,"Enable backup without copying guest games",run(()=>{if(root.confirm("Enable automatic backup for games in this account?")){B.enable(false);root.dispatchEvent(new Event("qc-archive-refresh"));}}));
        }else{
@@ -39,8 +39,8 @@
    document.querySelectorAll("[data-archive-tools]").forEach(panel=>{
      const region=el(panel,"[data-conflicts]"),select=el(panel,"[data-conflict]");
      if(!s.localAccount||!s.signedIn){region.hidden=true;el(panel,"[data-cloud-library]").hidden=true;return;}
-     const data=C.read(),old=select.value;select.replaceChildren();
-     for(const g of data.games){const m=data.sync.records[C.tag(g.id)];if(m?.blocked){const o=document.createElement("option");o.value=g.id;o.textContent=g.title+" — "+m.blocked;select.appendChild(o);}}
+     let data;try{data=C.read();}catch{region.hidden=true;return;}const old=select.value;select.replaceChildren();
+     for(const g of data.games){const m=data.sync.records[C.tag(g.id)];if(m?.blocked&&!m.localOnly){const o=document.createElement("option");o.value=g.id;o.textContent=g.title+" — "+m.blocked;select.appendChild(o);}}
      if([...select.options].some(o=>o.value===old))select.value=old;
      region.hidden=!select.options.length;
    });

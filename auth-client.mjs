@@ -1,6 +1,7 @@
 import { createAuthClient } from "@neon/auth";
 const url=__QC_AUTH_URL__;
 const client=url?createAuthClient(url):null;
+let cached=null;
 window.QCIdentity={
   available:!!client,
   async session() {
@@ -9,12 +10,15 @@ window.QCIdentity={
     if(error)throw Error("Unable to check sign-in.");
     return data?.user?.id ? {id:data.user.id,name:data.user.name||data.user.email||"Signed in"} : null;
   },
+  clearToken(){cached=null;},
   async token(expected) {
+    if(cached?.owner===expected&&Date.now()<cached.until)return cached.token;
     if(!client)throw Error("Cloud sign-in unavailable.");
     const {data,error}=await client.getSession();
     if(error||data?.user?.id!==expected)throw Error("Sign in again to resume backup.");
     const result=await client.token();
     if(result.error||!result.data?.token)throw Error("Sign in again to resume backup.");
+    cached={owner:expected,token:result.data.token,until:Date.now()+45000};
     return result.data.token;
   },
   async signIn() {
@@ -23,6 +27,7 @@ window.QCIdentity={
     if(result?.error)throw Error(result.error.message||"Google sign-in failed.");
   },
   async signOut() {
+    cached=null;
     if(!client)return;
     const result=await client.signOut();
     if(result?.error)throw Error("Sign-out failed. Try again online.");
