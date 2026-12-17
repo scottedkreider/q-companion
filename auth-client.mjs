@@ -16,10 +16,14 @@ window.QCIdentity={
     if(!client)throw Error("Cloud sign-in unavailable.");
     const {data,error}=await client.getSession();
     if(error||data?.user?.id!==expected)throw Error("Sign in again to resume backup.");
-    const result=await client.token();
-    if(result.error||!result.data?.token)throw Error("Sign in again to resume backup.");
-    cached={owner:expected,token:result.data.token,until:Date.now()+45000};
-    return result.data.token;
+    // The Neon SDK injects its signed JWT into the session response.
+    // An opaque session token must never be sent to the backup API.
+    const token=data.session?.token;
+    if(typeof token!=="string"||!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)){
+      throw Error("The sign-in service did not return a cloud backup token. Try again.");
+    }
+    cached={owner:expected,token,until:Date.now()+45000};
+    return token;
   },
   async signIn() {
     if(!client)throw Error("Cloud sign-in unavailable.");
