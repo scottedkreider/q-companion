@@ -3020,3 +3020,32 @@ input:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+.history-backup {
+  color: var(--ink);
+  width: min(36rem, calc(100% - 2rem));
+  max-height: min(86dvh, 48rem);
+  overflow: auto;
+  border-radius: 1rem;
+}
+
+.history-backup::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.backup-heading {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.backup-choice,
+.backup-import {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.backup-import input {
+  display: block;
+  max-width: 100%;
+  margin-top: .3rem;
+}
