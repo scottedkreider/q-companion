@@ -166,10 +166,10 @@ const SAVE_MODE_ADAPTER = {
     try {
       const raw = window.localStorage.getItem(BRAND.saveModePreferenceKey);
       const saved = raw ? JSON.parse(raw) : null;
-      return saved?.saveMode === "saveAll" ? "saveAll" : "sessionless";
+      return saved?.saveMode === "sessionless" ? "sessionless" : "saveAll";
     } catch (error) {
       console.warn("Could not load save mode preference.", error);
-      return "sessionless";
+      return "saveAll";
     }
   },
   save(saveMode) {
@@ -278,7 +278,9 @@ document.addEventListener("pointerup", releaseActiveButtonPress, true);
 document.addEventListener("pointercancel", releaseActiveButtonPress, true);
 
 function hydrateState(savedState) {
-  return QC.hydrateState(savedState, initialState());
+  const defaults = initialState();
+  const restored = QC.hydrateState(savedState, defaults);
+  return restored && { ...restored, saveMode: defaults.saveMode };
 }
 
 function persist() {
@@ -334,7 +336,7 @@ function renderStart(app) {
         <button class="ghost" data-action="history">Game History</button>
       </div>
       <div class="settings-row">
-        ${renderSaveModePicker()}
+        ${QCAccount.scope() ? "" : renderSaveModePicker()}
         ${renderThemeMenu()}
       </div>
       ${QCCloud.summary}
@@ -814,10 +816,10 @@ function renderBonusLines() {
 function renderResults(app) {
   const rankings = getRankings();
   const assignsWinner = doesAssignWinner();
-  const savedGame = state.recordedGameId ? GAME_ARCHIVE_ADAPTER.find(state.recordedGameId) : null;
-  if (state.saveMode === "saveAll" && !state.recordedGameId) {
-    setTimeout(() => autoSaveCompletedGame(), 0);
+  if (QCAccount.scope() || state.saveMode === "saveAll") {
+    saveCompletedGame();
   }
+  const savedGame = state.recordedGameId ? GAME_ARCHIVE_ADAPTER.find(state.recordedGameId) : null;
   app.innerHTML = `
     <section class="screen results-screen">
       ${renderHeader("Game Complete", "Review the score sheet, final scores, and game notes.")}
@@ -831,10 +833,11 @@ function renderResults(app) {
         <h2 class="screen-title">Final Scores</h2>
         ${renderGameSummary()}
         ${!assignsWinner ? '<p class="muted">Game ended manually. No winner assigned.</p>' : ""}
-        ${state.saveMode === "saveAll" ? '<p class="muted">Save All Games is on. This game will be kept in Game History.</p>' : ""}
+        ${savedGame ? '<p class="muted">Saved to Game History on this device.</p>' : ""}
         ${renderFinalScoresGrid(rankings, assignsWinner)}
         ${renderSavedNotes(savedGame)}
         <div class="button-row">
+          ${!state.recordedGameId ? '<button class="ghost" data-action="save-game">Save Game</button>' : ""}
           <button class="ghost" data-action="record-game" data-return-screen="results">Edit Notes</button>
         </div>
       </div>
@@ -847,6 +850,9 @@ function renderResults(app) {
     ${renderScoreEditDialog()}
   `;
 
+  bind("[data-action='save-game']", "click", () => {
+    if (saveCompletedGame()) render();
+  });
   bind("[data-action='record-game']", "click", (event) => openRecordGame(event.currentTarget.dataset.returnScreen || "results"));
   bind("[data-action='history']", "click", () => setState({ screen: "history", returnScreen: "results" }));
   bind("[data-action='new']", "click", startFreshGame);
@@ -1504,11 +1510,13 @@ function saveFinalTitle(event) {
   setState({ finalGameTitle, editingFinalTitle: false });
 }
 
-function autoSaveCompletedGame() {
-  if (!state.gameOver || state.recordedGameId || !state.players.length) return;
+function saveCompletedGame() {
+  if (!state.gameOver || state.recordedGameId || !state.players.length) return false;
   const savedGame = makeGameSnapshot({ title: state.finalGameTitle || makeGameTitle(state), notes: "" });
-  if (!GAME_ARCHIVE_ADAPTER.upsert(savedGame)) return;
-  setState({ recordedGameId: savedGame.id });
+  if (!GAME_ARCHIVE_ADAPTER.upsert(savedGame)) return false;
+  state = { ...state, recordedGameId: savedGame.id };
+  persist();
+  return true;
 }
 
 function makeGameSnapshot({ title, notes }) {
