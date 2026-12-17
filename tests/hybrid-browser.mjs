@@ -56,7 +56,43 @@ async function context(seed=false,account=null){
 const click=(page,name)=>page.getByRole("button",{name,exact:true}).click();
 const visible=(page,selector)=>page.locator(selector).waitFor({state:"visible",timeout:10000});
 const until=async(fn)=>{for(let i=0;i<150;i++){if(fn())return;await new Promise(r=>setTimeout(r,100));}throw Error("Expected backup did not arrive");};
+async function finishGame(page) {
+ await click(page,"Start Game");
+ await page.locator("[data-count='2']").click();
+ await click(page,"Continue");
+ await click(page,"Start Play");
+ await page.locator("[data-digit='5']").click();
+ await page.locator("[data-action='enter']").click();
+ await page.locator("[data-action='arm-end-game']").click();
+ await page.locator("[data-action='confirm-end-game']").click();
+}
+
 try{
+ const guest=await context();
+ const saving=guest.page.getByLabel("Game Saving");
+ assert.equal(await saving.inputValue(),"saveAll");
+ await finishGame(guest.page);
+ assert.equal(await guest.page.evaluate(()=>QCAccount.read().games.length),1);
+ await guest.page.locator("[data-action='main-menu']").click();
+ await saving.selectOption("sessionless");
+ await finishGame(guest.page);
+ assert.equal(await guest.page.evaluate(()=>QCAccount.read().games.length),1);
+ await click(guest.page,"Save Game");
+ assert.equal(await guest.page.evaluate(()=>QCAccount.read().games.length),2);
+ await guest.page.locator("[data-action='main-menu']").click();
+ await click(guest.page,"Sign in with Google");
+ await guest.page.getByRole("button",{name:"Sign out",exact:true}).waitFor();
+ assert.equal(await saving.count(),0);
+ await finishGame(guest.page);
+ assert.equal(await guest.page.evaluate(()=>QCAccount.read().games.length),1);
+ assert.equal(writes,0);
+ await guest.page.locator("[data-action='main-menu']").click();
+ await click(guest.page,"Sign out");
+ assert.equal(await saving.inputValue(),"sessionless");
+ assert.equal(await guest.page.evaluate(()=>QCAccount.read().games.length),2);
+ assert.deepEqual(guest.errors,[]);
+ await guest.ctx.close();
+
  const {ctx,page,errors}=await context(true);
  await visible(page,"[data-action='start']");
  await page.getByRole("button",{name:"Sign in with Google",exact:true}).waitFor();
@@ -74,12 +110,10 @@ try{
  assert.equal(await page.evaluate(()=>QCAccount.pending("A").length),1);
  await ctx.setOffline(false);await until(()=>records.get("A:guest-fixture").game.notes==="Offline edit");
  await click(page,"Back to History");await click(page,"Start Screen");
- await click(page,"Start Game");await page.locator("[data-count='2']").click();await click(page,"Continue");await click(page,"Start Play");
- await page.locator("[data-digit='5']").click();await page.locator("[data-action='enter']").click();
  const countBefore=records.size;
- await page.locator("[data-action='arm-end-game']").click();await page.locator("[data-action='confirm-end-game']").click();
+ await finishGame(page);
  await click(page,"Edit Notes");await page.locator("#game-notes").fill("Played in mobile browser");await click(page,"Save Notes");
- await until(()=>records.size===countBefore+1);
+ await until(()=>records.size===countBefore+1&&Array.from(records.values()).some(r=>r.game.notes==="Played in mobile browser"));
  const current=Array.from(records.values()).find(r=>r.game.notes==="Played in mobile browser");assert.equal(current.game.turnHistory[0].turnTotal,5);
  await page.reload();
  await visible(page,"[data-action='history']");
