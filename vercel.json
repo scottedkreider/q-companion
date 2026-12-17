@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/api/v1/history", "destination": "/api/q-history" },
+    { "source": "/api/v1/history/:record", "destination": "/api/q-history?record=:record" }
+  ]
+}

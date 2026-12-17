@@ -251,7 +251,7 @@
     const existingGame = options.existingGame || null;
     const now = options.now;
     return {
-      id: existingGame?.id || `game-${Date.parse(now) || Date.now()}`,
+      id: existingGame?.id || options.id || `game-${Date.parse(now) || Date.now()}`,
       title: options.title,
       notes: options.notes,
       savedAt: existingGame?.savedAt || now,

@@ -187,11 +187,18 @@ const SAVE_MODE_ADAPTER = {
 };
 
 const GAME_ARCHIVE_ADAPTER = {
+  read() {
+    const raw = window.localStorage.getItem(BRAND.gameArchiveKey);
+    if (!raw) return [];
+    const saved = JSON.parse(raw);
+    if (!Array.isArray(saved?.games) || (saved.schemaVersion ?? 1) !== 1) {
+      throw new Error("Game History uses an unsupported format.");
+    }
+    return saved.games;
+  },
   load() {
     try {
-      const raw = window.localStorage.getItem(BRAND.gameArchiveKey);
-      const saved = raw ? JSON.parse(raw) : null;
-      return Array.isArray(saved?.games) ? saved.games : [];
+      return this.read();
     } catch (error) {
       console.warn("Could not load game history.", error);
       return [];
@@ -207,12 +214,12 @@ const GAME_ARCHIVE_ADAPTER = {
           games,
         })
       );
-    } catch (error) {
-      console.warn("Could not save game history.", error);
+    } catch {
+      throw new Error("Game History could not be saved on this device.");
     }
   },
   upsert(game) {
-    const games = this.load();
+    const games = this.read();
     const index = games.findIndex((item) => item.id === game.id);
     const nextGames = index >= 0 ? games.map((item) => (item.id === game.id ? game : item)) : [game, ...games];
     this.save(nextGames);
@@ -222,7 +229,7 @@ const GAME_ARCHIVE_ADAPTER = {
     return this.load().find((game) => game.id === id) || null;
   },
   delete(id) {
-    const nextGames = this.load().filter((game) => game.id !== id);
+    const nextGames = this.read().filter((game) => game.id !== id);
     this.save(nextGames);
   },
 };
@@ -236,6 +243,7 @@ const initialState = () =>
 
 let state = hydrateState(STORAGE_ADAPTER.load()) || initialState();
 let activePressButton = null;
+let historySaveError = "";
 const PRESS_TIMERS = new WeakMap();
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -814,7 +822,7 @@ function renderResults(app) {
   const assignsWinner = doesAssignWinner();
   const savedGame = state.recordedGameId ? GAME_ARCHIVE_ADAPTER.find(state.recordedGameId) : null;
   if (state.saveMode === "saveAll" && !state.recordedGameId) {
-    setTimeout(() => autoSaveCompletedGame(), 0);
+    if (!historySaveError) setTimeout(autoSaveCompletedGame, 0);
   }
   app.innerHTML = `
     <section class="screen results-screen">
@@ -832,6 +840,7 @@ function renderResults(app) {
         ${state.saveMode === "saveAll" ? '<p class="muted">Save All Games is on. This game will be kept in Game History.</p>' : ""}
         ${renderFinalScoresGrid(rankings, assignsWinner)}
         ${renderSavedNotes(savedGame)}
+        <p role="status" class="muted" data-history-save-error hidden></p>
         <div class="button-row">
           <button class="ghost" data-action="record-game" data-return-screen="results">Edit Notes</button>
         </div>
@@ -845,6 +854,7 @@ function renderResults(app) {
     ${renderScoreEditDialog()}
   `;
 
+  showHistorySaveError();
   bind("[data-action='record-game']", "click", (event) => openRecordGame(event.currentTarget.dataset.returnScreen || "results"));
   bind("[data-action='history']", "click", () => setState({ screen: "history", returnScreen: "results" }));
   bind("[data-action='new']", "click", startFreshGame);
@@ -916,6 +926,7 @@ function renderRecordGame(app) {
           <label for="game-notes">Notes</label>
           <textarea id="game-notes" name="notes" rows="5" placeholder="Who played, where it happened, weird table moments, anything worth remembering.">${escapeHtml(existingGame?.notes || "")}</textarea>
         </div>
+        <p role="status" class="muted" data-history-save-error hidden></p>
         <div class="photo-drop">
           <strong>Photo</strong>
           <p class="muted">Photo upload placeholder. Kept out for now to avoid local storage bloat.</p>
@@ -929,6 +940,7 @@ function renderRecordGame(app) {
     </section>
   `;
 
+  showHistorySaveError();
   bind("[data-form='record-game']", "submit", saveRecordedGame);
   bind("[data-action='cancel-record']", "click", () => setState({ screen: state.returnScreen || "game" }));
 }
@@ -940,6 +952,7 @@ function renderHistory(app) {
   app.innerHTML = `
     <section class="screen results-screen">
       ${renderHeader("Game History", "Browse saved games. This does not change the active game.")}
+      <button class="ghost" data-action="history-backup" type="button">Backup &amp; Restore</button>
       <div class="history-list">
         ${
           games.length
@@ -954,6 +967,7 @@ function renderHistory(app) {
     </section>
   `;
 
+  bind("[data-action='history-backup']", "click", () => QHistoryBackup.open());
   bind("[data-action='back']", "click", () => setState({ screen: hasActiveGame ? "game" : getHistoryBackScreen(), returnScreen: "start" }));
   bind("[data-action='start-screen']", "click", () => setState({ screen: "start", returnScreen: "start" }));
   document.querySelectorAll("[data-history-id]").forEach((button) => {
@@ -998,7 +1012,7 @@ function renderHistoryDetail(app) {
       <div class="panel stack">
         <div class="detail-meta">
           <span>${formatDisplayDate(game.savedAt)}</span>
-          <span>${game.status}</span>
+          <span>${escapeHtml(game.status)}</span>
           <span>${game.players.length} players</span>
         </div>
         ${game.notes ? `<p>${escapeHtml(game.notes)}</p>` : '<p class="muted">No notes yet.</p>'}
@@ -1016,6 +1030,7 @@ function renderHistoryDetail(app) {
         ${renderArchivedScoreSheet(game)}
       </div>
       <div class="history-maintenance">
+        <p role="status" class="muted" data-history-save-error hidden></p>
         <button class="subtle-history-action" data-action="edit-history-notes">Edit Notes</button>
         ${renderHistoryDeleteControls(game)}
       </div>
@@ -1026,6 +1041,7 @@ function renderHistoryDetail(app) {
     </section>
   `;
 
+  showHistorySaveError();
   bind("[data-action='history']", "click", () => setState({ screen: "history", historySelectedId: null }));
   bind("[data-action='return-to-game']", "click", () => setState({ screen: getHistoryBackScreen(), historySelectedId: null, deleteHistoryArmedId: null }));
   bind("[data-action='edit-history-notes']", "click", () => setState({ screen: "editHistoryNotes", historySelectedId: game.id, deleteHistoryArmedId: null }));
@@ -1056,6 +1072,7 @@ function renderEditHistoryNotes(app) {
           <label for="history-notes">Notes</label>
           <textarea id="history-notes" name="notes" rows="7" placeholder="Who played, where it happened, weird table moments, anything worth remembering.">${escapeHtml(game.notes || "")}</textarea>
         </div>
+        <p role="status" class="muted" data-history-save-error hidden></p>
         <div class="button-row">
           <button class="primary" type="submit">Update Notes</button>
           <button class="ghost" type="button" data-action="cancel-history-notes">Cancel</button>
@@ -1064,6 +1081,7 @@ function renderEditHistoryNotes(app) {
     </section>
   `;
 
+  showHistorySaveError();
   bind("[data-form='history-notes']", "submit", saveHistoryNotes);
   bind("[data-action='cancel-history-notes']", "click", () => setState({ screen: "historyDetail" }));
 }
@@ -1127,7 +1145,7 @@ function saveScoreEdit(event) {
 }
 
 function deleteHistoryGame(gameId) {
-  GAME_ARCHIVE_ADAPTER.delete(gameId);
+  if (!writeHistory(() => GAME_ARCHIVE_ADAPTER.delete(gameId))) return;
   setState({
     screen: "history",
     historySelectedId: null,
@@ -1462,13 +1480,32 @@ function openRecordGame(returnScreen) {
   setState({ screen: "recordGame", returnScreen });
 }
 
+function showHistorySaveError() {
+  const message = document.querySelector("[data-history-save-error]");
+  if (!message) return;
+  message.hidden = !historySaveError;
+  message.textContent = historySaveError;
+}
+
+function writeHistory(write) {
+  try {
+    write();
+    historySaveError = "";
+    return true;
+  } catch {
+    historySaveError = "This device could not save Game History. Your previous history is still available if browser storage is accessible.";
+    showHistorySaveError();
+    return false;
+  }
+}
+
 function saveRecordedGame(event) {
   event.preventDefault();
   const form = new FormData(event.currentTarget);
   const title = state.finalGameTitle || makeGameTitle(state);
   const notes = String(form.get("notes") || "").trim();
   const savedGame = makeGameSnapshot({ title, notes });
-  GAME_ARCHIVE_ADAPTER.upsert(savedGame);
+  if (!writeHistory(() => GAME_ARCHIVE_ADAPTER.upsert(savedGame))) return;
   setState({ recordedGameId: savedGame.id, screen: state.returnScreen || "results" });
 }
 
@@ -1478,7 +1515,7 @@ function saveHistoryNotes(event) {
   if (!game) return;
   const form = new FormData(event.currentTarget);
   const notes = String(form.get("notes") || "").trim();
-  GAME_ARCHIVE_ADAPTER.upsert({ ...game, notes });
+  if (!writeHistory(() => GAME_ARCHIVE_ADAPTER.upsert({ ...game, notes, updatedAt: new Date().toISOString() }))) return;
   setState({ screen: "historyDetail" });
 }
 
@@ -1488,7 +1525,9 @@ function saveFinalTitle(event) {
   const finalGameTitle = String(form.get("title") || "").trim() || makeGameTitle(state);
   if (state.recordedGameId) {
     const game = GAME_ARCHIVE_ADAPTER.find(state.recordedGameId);
-    if (game) GAME_ARCHIVE_ADAPTER.upsert({ ...game, title: finalGameTitle, updatedAt: new Date().toISOString() });
+    if (game && !writeHistory(() => GAME_ARCHIVE_ADAPTER.upsert({
+      ...game, title: finalGameTitle, updatedAt: new Date().toISOString(),
+    }))) return;
   }
   setState({ finalGameTitle, editingFinalTitle: false });
 }
@@ -1496,14 +1535,14 @@ function saveFinalTitle(event) {
 function autoSaveCompletedGame() {
   if (!state.gameOver || state.recordedGameId || !state.players.length) return;
   const savedGame = makeGameSnapshot({ title: state.finalGameTitle || makeGameTitle(state), notes: "" });
-  GAME_ARCHIVE_ADAPTER.upsert(savedGame);
+  if (!writeHistory(() => GAME_ARCHIVE_ADAPTER.upsert(savedGame))) return;
   setState({ recordedGameId: savedGame.id });
 }
 
 function makeGameSnapshot({ title, notes }) {
   const existingGame = state.recordedGameId ? GAME_ARCHIVE_ADAPTER.find(state.recordedGameId) : null;
   const now = new Date().toISOString();
-  return QC.makeGameSnapshot(state, { existingGame, now, title, notes });
+  return QC.makeGameSnapshot(state, { existingGame, id: globalThis.crypto?.randomUUID?.(), now, title, notes });
 }
 
 function makeGameTitle(gameState) {
@@ -1619,12 +1658,14 @@ function startPlay() {
 }
 
 function startFreshGame() {
+  historySaveError = "";
   state = initialState();
   STORAGE_ADAPTER.clear();
   render();
 }
 
 function beginNewGameSetup() {
+  historySaveError = "";
   state = { ...initialState(), screen: "playerCount" };
   STORAGE_ADAPTER.clear();
   persist();
