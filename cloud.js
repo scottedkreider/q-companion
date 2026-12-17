@@ -35,7 +35,7 @@
       if (root.location.protocol !== "https:" && root.location.hostname !== "localhost") throw new Error("Cloud backup requires the hosted HTTPS application.");
       const headers = { Authorization: "Bearer " + secret };
       const init = { method, headers, cache: "no-store", credentials: "same-origin" };
-      if (archive !== undefined) { headers["Content-Type"] = "application/json"; init.body = A.encode(archive); }
+      if (archive !== undefined) { headers["Content-Type"] = "application/json"; init.body = A.encode(archive, A.MAX_BYTES); }
       let response;
       try { response = await fetch("/api/archive" + path, init); }
       catch { throw new Error("Cloud unavailable. Your local games have not changed."); }
@@ -65,7 +65,7 @@
     file.addEventListener("change", () => run(async () => {
       const selected = file.files?.[0]; file.value = "";
       if (!selected) return;
-      if (selected.size > A.MAX_BYTES) throw new Error("Archive exceeds the 500 KB backup limit.");
+      if (selected.size > A.MAX_LOCAL_BYTES) throw new Error("Archive exceeds the local import size limit.");
       mergeIn(A.parse(await selected.text()));
     }));
     el("[data-backup]").addEventListener("click", () => run(async () => {

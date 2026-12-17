@@ -3020,3 +3020,8 @@ input:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* Archive backup controls */
+[data-archive-tools] [hidden] { display: none !important; }
+[data-archive-tools] summary { cursor: pointer; font-weight: 600; }
+[data-archive-tools] select { width: 100%; }

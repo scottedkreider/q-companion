@@ -5,6 +5,7 @@
 })(globalThis, function () {
   "use strict";
   const MAX_BYTES = 500000;
+  const MAX_LOCAL_BYTES = 5000000;
   const MAX_GAMES = 2000;
   const obj = v => v !== null && typeof v === "object" && !Array.isArray(v);
   const str = (v, max = 100000) => typeof v === "string" && v.length <= max;
@@ -56,21 +57,21 @@
     }
     return { schemaVersion: 1, games: value.games };
   }
-  function encode(value) {
+  function encode(value, max = MAX_LOCAL_BYTES) {
     const valid = validate(value);
     const text = JSON.stringify(valid);
-    if (new TextEncoder().encode(text).length > MAX_BYTES) fail("Archive exceeds the 500 KB backup limit.");
+    if (new TextEncoder().encode(text).length > max) fail("Archive exceeds the size limit for this operation.");
     return text;
   }
-  function parse(text) {
-    if (typeof text !== "string" || new TextEncoder().encode(text).length > MAX_BYTES) fail("Archive exceeds the 500 KB backup limit.");
+  function parse(text, max = MAX_LOCAL_BYTES) {
+    if (typeof text !== "string" || new TextEncoder().encode(text).length > max) fail("Archive exceeds the size limit for this operation.");
     let value;
     try { value = JSON.parse(text); } catch { fail("Invalid JSON archive."); }
     return validate(value);
   }
   function read(storage, key) {
     const raw = storage.getItem(key);
-    return raw === null ? { schemaVersion: 1, games: [] } : parse(raw);
+    return raw === null ? { schemaVersion: 1, games: [] } : parse(raw, MAX_LOCAL_BYTES + 256);
   }
   function merge(local, incoming) {
     local = validate(local); incoming = validate(incoming);
@@ -90,5 +91,5 @@
     const value = parse(encode(archive));
     storage.setItem(key, JSON.stringify({ ...value, savedAt: new Date().toISOString() }));
   }
-  return { MAX_BYTES, MAX_GAMES, validate, encode, parse, read, merge, write, canonical };
+  return { MAX_BYTES, MAX_LOCAL_BYTES, MAX_GAMES, validate, encode, parse, read, merge, write, canonical };
 });

@@ -11,7 +11,7 @@ function authorized(request, secret) {
   return typeof secret === "string" && secret.length >= 32 && value.length <= 512 &&
     timingSafeEqual(hash(value), hash("Bearer " + secret));
 }
-export function createHandler({ getStore, getSecret }) {
+export function createHandler({ getStore, getSecret, owner = OWNER }) {
   return async function handle(request) {
     if (!["GET", "POST"].includes(request.method)) return reply({ error: "Method not allowed." }, 405);
     const secret = getSecret();
@@ -24,9 +24,9 @@ export function createHandler({ getStore, getSecret }) {
       if (request.method === "GET") {
         const id = url.searchParams.get("id");
         const store = await getStore();
-        if (id === null) return reply({ backups: await store.list(OWNER) });
+        if (id === null) return reply({ backups: await store.list(owner) });
         if (!/^[1-9][0-9]{0,17}$/.test(id)) return reply({ error: "Invalid backup ID." }, 400);
-        const result = await store.get(OWNER, id);
+        const result = await store.get(owner, id);
         if (!result) return reply({ error: "Backup not found." }, 404);
         return reply({ archive: archiveFormat.validate(result.archive), createdAt: result.createdAt });
       }
@@ -36,11 +36,11 @@ export function createHandler({ getStore, getSecret }) {
       try {
         const body = await request.text();
         if (new TextEncoder().encode(body).length > archiveFormat.MAX_BYTES) return reply({ error: "Archive too large." }, 413);
-        value = archiveFormat.parse(body);
+        value = archiveFormat.parse(body, archiveFormat.MAX_BYTES);
         if (!value.games.length) return reply({ error: "No saved games to back up." }, 400);
       } catch { return reply({ error: "Invalid or unsupported game archive." }, 400); }
       const store = await getStore();
-      const result = await store.save(OWNER, value);
+      const result = await store.save(owner, value);
       if (result.limit) return reply({ error: "Backup limit reached. Export your history and contact the owner." }, 409);
       return reply(result, result.unchanged ? 200 : 201);
     } catch {

@@ -27,7 +27,7 @@ test("rejects malformed archives and unsafe render fields", () => {
   for (const input of [{ schemaVersion: 2, games: [] }, archive([game, game]), archive([{ ...game, status: "<script>" }]), archive([{ ...game, players: [{id:"p1"}] }])]) {
     assert.throws(() => A.validate(input));
   }
-  assert.throws(() => A.parse("x".repeat(A.MAX_BYTES + 1)));
+  assert.throws(() => A.parse("x".repeat(A.MAX_BYTES + 1), A.MAX_BYTES));
 });
 test("storage failure is not swallowed", () => {
   const storage = { getItem: () => "{", setItem: () => { throw Error("quota"); } };
