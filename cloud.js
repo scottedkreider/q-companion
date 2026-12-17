@@ -9,7 +9,7 @@
  '<div class="button-row"><button type="button" class="ghost" data-restore>Restore all</button><button type="button" class="ghost" data-versions>Previous versions</button></div>'+
  '<select data-version-list aria-label="Previous version" hidden></select><button type="button" class="ghost" data-recover-version hidden>Restore version as a copy</button>'+
  '<button type="button" class="danger" data-remove>Delete selected cloud game</button><button type="button" class="danger" data-remove-all>Delete entire cloud library</button></div>'+
- '<div data-conflicts hidden class="stack"><p class="muted">Cloud backup needs attention</p><select data-conflict aria-label="Conflicting local game"></select><button type="button" class="ghost" data-resolve>Resolve selected conflict</button></div>'+
+ '<div data-conflicts hidden class="stack"><p class="muted">Conflicts and local-only copies</p><select data-conflict aria-label="Conflicting local game"></select><button type="button" class="ghost" data-resolve>Resolve selected conflict</button></div>'+
  '<p class="muted" data-status role="status"></p></details>';
  const summary='<div class="panel stack" data-cloud-account></div>';
  const el=(node,selector)=>node.querySelector(selector);
@@ -40,7 +40,7 @@
      const region=el(panel,"[data-conflicts]"),select=el(panel,"[data-conflict]");
      if(!s.localAccount||!s.signedIn){region.hidden=true;el(panel,"[data-cloud-library]").hidden=true;return;}
      let data;try{data=C.read();}catch{region.hidden=true;return;}const old=select.value;select.replaceChildren();
-     for(const g of data.games){const m=data.sync.records[C.tag(g.id)];if(m?.blocked&&!m.localOnly){const o=document.createElement("option");o.value=g.id;o.textContent=g.title+" — "+m.blocked;select.appendChild(o);}}
+     for(const g of data.games){const m=data.sync.records[C.tag(g.id)];if(m?.blocked){const o=document.createElement("option");o.value=g.id;o.textContent=g.title+" — "+(m.localOnly?"local only":m.blocked);select.appendChild(o);}}
      if([...select.options].some(o=>o.value===old))select.value=old;
      region.hidden=!select.options.length;
    });

@@ -6,6 +6,7 @@
  "use strict";
  const storage=()=>root.localStorage;
  const MARKER="q-companion.localAccount.v1";
+ const GUEST_MODE="q-companion.localGuestMode.v1";
  const ARCHIVE="q-companion.gameArchive.v1";
  const GUEST="";
  let scope="";
@@ -118,5 +119,7 @@
    });
  }
  function retryLimits(owner){update(owner,data=>{for(const m of Object.values(data.sync.records))if(m.blocked==="limit"||m.blocked==="invalid")delete m.blocked;});}
- return {key,scope:()=>scope,setScope,read,write,saveGames,enable,disable,pending,acknowledge,restore,resolve,blockDeleted,retryLimits,tag};
+ function guestMode(){try{return storage().getItem(GUEST_MODE)==="1";}catch{return false;}}
+ function setGuestMode(value){if(value)storage().setItem(GUEST_MODE,"1");else storage().removeItem(GUEST_MODE);}
+ return {key,scope:()=>scope,setScope,read,write,saveGames,enable,disable,pending,acknowledge,restore,resolve,blockDeleted,retryLimits,tag,guestMode,setGuestMode};
 });

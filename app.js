@@ -58,8 +58,10 @@ const STORAGE_ADAPTER = {
           game: data,
         })
       );
+      return true;
     } catch (error) {
       console.warn("Could not save game.", error);
+      return false;
     }
   },
   clear() {
@@ -224,7 +226,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (owner === QCAccount.scope()) return true;
       // Never switch a local game or an unsaved form out from under ongoing gameplay.
       if (!["start","history"].includes(state.screen)) return false;
-      persist();
+      if (!persist()) throw Error("Current game could not be saved; account switch canceled.");
       QCAccount.setScope(owner);
       const previous = hydrateState(STORAGE_ADAPTER.load()) || initialState();
       state = { ...previous, screen: "start", historySelectedId: null,
@@ -280,7 +282,7 @@ function hydrateState(savedState) {
 }
 
 function persist() {
-  STORAGE_ADAPTER.save(state);
+  return STORAGE_ADAPTER.save(state);
 }
 
 function setState(partial, options = {}) {

@@ -52,3 +52,5 @@ test("API derives owner only from verified identity and rejects malformed mutati
  assert.equal((await handle(req("POST",{game,baseRevision:-1}))).status,400);assert.equal((await handle(req("DELETE",{id:null}))).status,400);
  actor=null;assert.equal((await handle(req())).status,401);
 });
+
+test("explicit guest mode persists independently of account data",()=>{const {root,account:a}=local();a.setScope('A');a.enable('A',false);a.setGuestMode(true);a.setScope('');const reopened=factory(root);assert.equal(reopened.guestMode(),true);assert.equal(reopened.read('A').sync.enabled,true);reopened.setGuestMode(false);assert.equal(reopened.guestMode(),false);});

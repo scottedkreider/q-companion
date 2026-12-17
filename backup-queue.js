@@ -54,7 +54,7 @@
    finally{switching=false;}
  }
  async function refresh(){
-   if(checking||switching||!identity?.available)return;
+   if(checking||switching||!identity?.available||A.guestMode())return;
    checking=true;const epoch=generation;
    try{
      const user=await identity.session();
@@ -81,9 +81,9 @@
      else if(event.key===A.key("q-companion.gameArchive.v1")){notify();schedule(500);}
    });
  }
- async function signIn(){if(!identity?.available)throw Error("Cloud sign-in is not available here.");await identity.signIn();await refresh();}
- async function signOut(){cancel();const old=verified;verified=null;switching=true;identity?.clearToken?.();try{await identity?.signOut();onScope("");note="";}catch(e){verified=old;throw e;}finally{switching=false;notify();}}
- function guest(){cancel();verified=null;identity?.clearToken?.();onScope("");note="";notify();}
+ async function signIn(){if(!identity?.available)throw Error("Cloud sign-in is not available here.");A.setGuestMode(false);await identity.signIn();await refresh();}
+ async function signOut(){cancel();const old=verified;verified=null;switching=true;identity?.clearToken?.();try{await identity?.signOut();A.setGuestMode(true);onScope("");note="";}catch(e){verified=old;throw e;}finally{switching=false;notify();}}
+ function guest(){cancel();verified=null;identity?.clearToken?.();A.setGuestMode(true);onScope("");note="";notify();}
  async function list(owner){
    const records=[];let cursor="";
    for(let i=0;i<102;i++){
@@ -102,8 +102,9 @@
    try{
      const d=A.read(owner), pending=A.pending(owner).length, blocked=Object.values(d.sync.records).filter(m=>m.blocked&&!m.localOnly).length;
      const signedIn=verified?.id===owner;
+     const localOnly=Object.values(d.sync.records).filter(m=>m.localOnly).length;
      const label=!signedIn?"Local account history — sign in to back up":!d.sync.enabled?"Cloud backup paused":!navigator.onLine?"Offline — games saved locally":blocked?blocked+" games need attention":pending?pending+" games pending backup":"All local changes backed up";
-     return {label,note,available:!!identity?.available,signedIn,localAccount:true,name:signedIn?verified.name:"",enabled:d.sync.enabled,pending,blocked,lastBackup:d.sync.lastBackup};
+     return {label:label+(localOnly?" · "+localOnly+" kept local only":""),note,available:!!identity?.available,signedIn,localAccount:true,name:signedIn?verified.name:"",enabled:d.sync.enabled,pending,blocked,lastBackup:d.sync.lastBackup};
    }catch(e){return {label:"Local archive needs attention",note:e.message,available:!!identity?.available,signedIn:verified?.id===owner,localAccount:true};}
  }
  root.QCBackup={init,status,signIn,signOut,guest,schedule,flush,request,list,refresh,notify,resumeScope,
