@@ -185,6 +185,51 @@
   --radius: 0;
 }
 
+[data-theme="afterlight"] {
+  color-scheme: dark;
+  --bg: #0c101b;
+  --surface: #161c2b;
+  --surface-strong: #20283b;
+  --ink: #f3f1f9;
+  --muted: #b6bbce;
+  --line: #444d65;
+  --primary: #8be4d6;
+  --primary-strong: #b2f2e7;
+  --accent: #f0ce90;
+  --accent-soft: #3a2d32;
+  --danger: #f797a9;
+  --danger-strong: #ffb4c2;
+  --radius: 12px;
+  --shadow: 0 10px 26px rgba(4, 7, 16, 0.4);
+  --body-wash:
+    radial-gradient(ellipse at 50% 0%, rgba(112, 86, 170, 0.32), transparent 32rem),
+    radial-gradient(ellipse at 4% 65%, rgba(66, 139, 148, 0.14), transparent 28rem),
+    linear-gradient(153deg, rgba(143, 155, 192, 0.09) 1px, transparent 1px) 0 0 / 38px 38px,
+    linear-gradient(27deg, rgba(143, 155, 192, 0.08) 1px, transparent 1px) 0 0 / 38px 38px;
+  --display-bg: #101925;
+  --active-soft: #233944;
+  --score-paper-bg: #111827;
+  --score-header-bg: #242c41;
+  --score-total-bg: #1d333b;
+  --score-open-bg: #232b3d;
+  --score-paper-line: rgba(163, 175, 219, 0.10);
+  --score-paper-break: rgba(240, 206, 144, 0.15);
+  --entry-pad-bg: #191f31;
+  --photo-bg: #202a3a;
+  --winner-bg: #332b36;
+  --table-center-bg: #182b39;
+  --table-center-border: #6e9d9e;
+  --settings-bg: rgba(23, 29, 46, 0.9);
+  --settings-label: var(--muted);
+  --afterlight-on-primary: #102623;
+  --afterlight-on-danger: #2e1320;
+  --afterlight-panel: linear-gradient(150deg, #1d2438, var(--surface) 65%);
+  --afterlight-key: linear-gradient(155deg, #29334c, var(--surface-strong) 76%);
+  --afterlight-trim: rgba(240, 206, 144, 0.3);
+  --afterlight-focus: #c6b6ff;
+  --afterlight-numerals: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -3064,4 +3109,288 @@ input:focus-visible {
 
 .cloud-status {
   margin: 0;
+}
+
+/* Afterlight */
+[data-theme="afterlight"] :is(.brand-title, .screen-title) {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  line-height: 1.04;
+}
+
+[data-theme="afterlight"] .brand-lockup {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--afterlight-trim);
+}
+
+[data-theme="afterlight"] .brand-mark {
+  position: relative;
+  flex-shrink: 0;
+  isolation: isolate;
+  border: 1px solid var(--afterlight-trim);
+  border-radius: var(--radius);
+  background: radial-gradient(circle at 50% 34%, #44364e, #1d2538 74%);
+  color: var(--accent);
+  box-shadow: 0 0 22px rgba(240, 206, 144, 0.13), var(--shadow);
+}
+
+[data-theme="afterlight"] .brand-mark::before {
+  position: absolute;
+  z-index: -1;
+  inset: 10px;
+  border: 1px solid var(--afterlight-trim);
+  border-radius: 4px;
+  transform: rotate(45deg);
+  content: "";
+}
+
+[data-theme="afterlight"] :is(.panel, .entry-pad, .history-list, .final-title-editor, .edit-score-dialog) {
+  background: var(--afterlight-panel);
+}
+
+[data-theme="afterlight"] :is(.settings-row, .game-settings) {
+  border: 1px solid var(--line);
+  background: var(--settings-bg);
+}
+
+[data-theme="afterlight"] .game-settings .settings-row {
+  border: 0;
+  background: transparent;
+}
+
+[data-theme="afterlight"] :is(.settings-row select, .field input, .field textarea) {
+  background-color: var(--bg);
+  border-color: var(--line);
+}
+
+[data-theme="afterlight"] :is(.field input, .field textarea)::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+[data-theme="afterlight"] :is(button, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--afterlight-focus);
+  outline-offset: 2px;
+}
+
+[data-theme="afterlight"] :is(.actions .ghost, .count-grid button, .numpad button, .order-controls button, .bonus-control, .reset-control, .undo-control) {
+  background: var(--afterlight-key);
+  box-shadow: inset 0 0 0 1px var(--line), 0 3px 0 #101522;
+}
+
+[data-theme="afterlight"] :is(.primary, .numpad .enter, .toggle-active, .brand-button) {
+  background: linear-gradient(164deg, var(--primary-strong), var(--primary) 72%);
+  color: var(--afterlight-on-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 3px 0 #497c78;
+}
+
+[data-theme="afterlight"] :is(.primary, .numpad .enter, .toggle-active, .brand-button):hover {
+  background: var(--primary-strong);
+}
+
+[data-theme="afterlight"] :is(.danger, .toggle-active.danger) {
+  background: var(--danger);
+  color: var(--afterlight-on-danger);
+  box-shadow: inset 0 0 0 1px rgba(58, 19, 32, 0.38);
+}
+
+[data-theme="afterlight"] :is(.danger, .toggle-active.danger):hover {
+  background: var(--danger-strong);
+}
+
+[data-theme="afterlight"] :is(.end-game-control, .delete-history-control) {
+  box-shadow: inset 0 0 0 1px rgba(247, 151, 169, 0.6);
+}
+
+[data-theme="afterlight"] :is(.start-game-confirm, .final-turn-confirm, .end-game-confirm) {
+  border-color: rgba(247, 151, 169, 0.55);
+  background: #32212e;
+}
+
+[data-theme="afterlight"] .icon-history::before,
+[data-theme="afterlight"] .icon-history::after {
+  background: transparent;
+}
+
+[data-theme="afterlight"] .history-card:focus-visible {
+  outline-offset: -2px;
+}
+
+[data-theme="afterlight"] :is(.order-item.selected, .score-row.active) {
+  border-color: var(--primary);
+  background: var(--active-soft);
+  box-shadow: none;
+}
+
+[data-theme="afterlight"] .order-item.drag-over {
+  background: var(--winner-bg);
+}
+
+[data-theme="afterlight"] .turn-card {
+  border: 1px solid #568985;
+  background: linear-gradient(120deg, #253f49, #202b42 84%);
+  color: var(--primary-strong);
+}
+
+[data-theme="afterlight"] :is(.turn-card .muted, .display-label, .bonus-line, .paper-crossout) {
+  color: var(--muted);
+}
+
+[data-theme="afterlight"] .display {
+  background: radial-gradient(ellipse at 96% 0%, #24394a, var(--display-bg) 66%);
+  color: var(--ink);
+}
+
+[data-theme="afterlight"] :is(.display-value, .score-value, .table-score, .paper-entry, .paper-running, .score-open) {
+  font-family: var(--afterlight-numerals);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="afterlight"] .display-value {
+  color: var(--primary-strong);
+}
+
+[data-theme="afterlight"] .pending-score {
+  background: transparent;
+  color: var(--accent);
+}
+
+[data-theme="afterlight"] .table-map {
+  background:
+    repeating-radial-gradient(ellipse at center, transparent 0 27px, rgba(159, 185, 213, 0.12) 28px 29px, transparent 30px 53px),
+    radial-gradient(ellipse, #293a52, #141c30 80%);
+}
+
+[data-theme="afterlight"] .table-map-center {
+  box-shadow: 0 0 20px rgba(139, 228, 214, 0.13);
+}
+
+[data-theme="afterlight"] :is(.person-label, .table-score) {
+  border: 1px solid var(--line);
+  background: var(--surface-strong);
+  color: var(--ink);
+}
+
+[data-theme="afterlight"] :is(.table-person.active, .table-person.active .person-icon) {
+  color: var(--primary);
+  filter: none;
+}
+
+[data-theme="afterlight"] .table-person.active .person-icon::before,
+[data-theme="afterlight"] .table-person.active .person-icon::after {
+  background: currentColor;
+  box-shadow: 0 0 8px rgba(139, 228, 214, 0.42);
+}
+
+[data-theme="afterlight"] .table-person.active .person-label {
+  border-color: var(--primary);
+  background: var(--active-soft);
+  color: var(--primary-strong);
+  box-shadow: none;
+}
+
+[data-theme="afterlight"] :is(.table-score.active, .score-summary-chip.active, .rank) {
+  background: var(--primary);
+  color: var(--afterlight-on-primary);
+  box-shadow: none;
+}
+
+[data-theme="afterlight"] .score-summary-chip.active :is(span, strong) {
+  color: var(--afterlight-on-primary);
+}
+
+[data-theme="afterlight"] .score-summary-chip.active .pending-score {
+  color: var(--afterlight-on-primary);
+  text-decoration: underline;
+}
+
+[data-theme="afterlight"] .score-paper {
+  background:
+    linear-gradient(90deg, transparent 0 56px, var(--score-paper-break) 56px 57px, transparent 57px),
+    repeating-linear-gradient(0deg, transparent 0 27px, var(--score-paper-line) 27px 28px),
+    var(--score-paper-bg);
+  background-attachment: local;
+}
+
+[data-theme="afterlight"] .totals-paper,
+[data-theme="afterlight"] .final-score-grid {
+  background: var(--score-paper-bg);
+}
+
+[data-theme="afterlight"] .score-paper-table :is(.active-score-cell, .active-score-cell.score-open) {
+  background: var(--active-soft);
+  color: var(--primary-strong);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+[data-theme="afterlight"] .score-paper-table .active-score-cell .current-pill {
+  color: var(--primary-strong);
+}
+
+[data-theme="afterlight"] .score-paper-table .score-edit-button:hover,
+[data-theme="afterlight"] :is(.history-card, .subtle-history-action):hover {
+  background: var(--active-soft);
+}
+
+[data-theme="afterlight"] :is(.detail-meta span, .score-position, .accent) {
+  border: 1px solid var(--afterlight-trim);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+[data-theme="afterlight"] .paper-crossout::after {
+  background: var(--danger);
+}
+
+[data-theme="afterlight"] .score-paper-table .paper-end-bonus {
+  border: 1px solid var(--afterlight-trim);
+  background: var(--accent-soft);
+  color: var(--accent);
+  transform: none;
+}
+
+[data-theme="afterlight"] .score-paper-table .paper-running {
+  border-bottom-color: var(--primary);
+  color: var(--primary-strong);
+}
+
+[data-theme="afterlight"] :is(.winner, .final-score-grid .winner-col) {
+  border-color: var(--afterlight-trim);
+  background: var(--winner-bg);
+  color: var(--accent);
+}
+
+[data-theme="afterlight"] .final-score-grid .winner-col .current-pill {
+  color: var(--accent);
+}
+
+[data-theme="afterlight"] .photo-drop {
+  border-color: var(--line);
+}
+
+[data-theme="afterlight"] :is(.sticky-actions, .mobile-score-summary) {
+  background: rgba(20, 26, 42, 0.97);
+  box-shadow: var(--shadow);
+}
+
+[data-theme="afterlight"] .dialog-backdrop {
+  background: rgba(5, 8, 15, 0.78);
+}
+
+[data-theme="afterlight"] .cloud-switch[aria-checked="true"] .cloud-switch-track {
+  border-color: var(--primary);
+  background: var(--active-soft);
+  color: var(--primary);
+}
+
+@media (hover: hover) {
+  [data-theme="afterlight"] :is(.ghost, .numpad button, .count-grid button):not(:disabled):hover {
+    filter: brightness(1.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="afterlight"] button {
+    transition: none;
+  }
 }

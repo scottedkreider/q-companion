@@ -28,6 +28,7 @@ const BRAND = {
     royale: "Royale",
     toyShop: "Toy Shop",
     ti95: "TI-95",
+    afterlight: "Afterlight",
   },
 };
 
@@ -267,7 +268,11 @@ function setState(partial, options = {}) {
 function render(options = {}) {
   const app = document.getElementById("app");
   if (!app) return;
-  document.documentElement.dataset.theme = normalizeThemeMode(state.themeMode);
+  const theme = normalizeThemeMode(state.themeMode);
+  if (document.documentElement.dataset.theme !== theme) {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "afterlight" ? "#0c101b" : "#1f6f64");
+  }
   app.className = state.screen === "game" && state.layoutMode === "wide" ? "app-shell app-wide" : "app-shell";
 
   if (state.screen === "start") renderStart(app);
