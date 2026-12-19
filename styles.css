@@ -460,7 +460,6 @@ input:focus-visible {
   display: none;
 }
 
-.save-mode,
 .layout-menu,
 .theme-menu {
   display: flex;
@@ -470,7 +469,6 @@ input:focus-visible {
   min-width: 0;
 }
 
-.save-mode label,
 .layout-menu label,
 .theme-menu label {
   color: var(--settings-label);
@@ -478,7 +476,6 @@ input:focus-visible {
   font-weight: 750;
 }
 
-.save-mode select,
 .layout-menu select,
 .theme-menu select {
   min-width: 0;
@@ -707,7 +704,6 @@ input:focus-visible {
   color: #111111;
 }
 
-[data-theme="ti95"] .save-mode,
 [data-theme="ti95"] .layout-menu,
 [data-theme="ti95"] .theme-menu {
   min-height: 48px;
@@ -720,7 +716,6 @@ input:focus-visible {
     1px 1px 0 rgba(0, 0, 0, 0.24);
 }
 
-[data-theme="ti95"] .save-mode select,
 [data-theme="ti95"] .layout-menu select,
 [data-theme="ti95"] .theme-menu select {
   min-height: 36px;
@@ -3026,4 +3021,47 @@ input:focus-visible {
 [data-archive-tools] summary { cursor: pointer; font-weight: 600; }
 [data-archive-tools] select { width: 100%; }
 
-[data-cloud-account] { text-align:left; } [data-cloud-account] button { margin-top: .35rem; } [data-cloud-library] select,[data-conflicts] select { width:100%; } [data-archive-tools] [hidden] { display:none !important; }
+.cloud-settings {
+  display: grid;
+  gap: 0.5rem;
+  text-align: left;
+}
+
+.cloud-settings [hidden],
+[data-archive-tools] [hidden] {
+  display: none !important;
+}
+
+.cloud-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.cloud-switch-track {
+  display: flex;
+  align-items: center;
+  width: 2.5rem;
+  height: 1.4rem;
+  padding: 0.15rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+}
+
+.cloud-switch-track::before {
+  content: "";
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.cloud-switch[aria-checked="true"] .cloud-switch-track {
+  justify-content: flex-end;
+  background: var(--surface-strong);
+}
+
+.cloud-status {
+  margin: 0;
+}

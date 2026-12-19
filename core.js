@@ -36,7 +36,6 @@
       menuReturnScreen: null,
       layoutMode: options.layoutMode || "default",
       themeMode: options.themeMode || "cabin",
-      saveMode: options.saveMode || "sessionless",
       orderSelectedIndex: null,
     };
   }

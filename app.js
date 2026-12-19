@@ -8,7 +8,6 @@ const BRAND = {
   playerNamesKey: "q-companion.recentPlayers.v1",
   layoutPreferenceKey: "q-companion.layoutPreference.v1",
   themePreferenceKey: "q-companion.themePreference.v1",
-  saveModePreferenceKey: "q-companion.saveModePreference.v1",
   gameArchiveKey: "q-companion.gameArchive.v1",
   disclaimer:
     "Q Companion is an independent tabletop scorekeeping prototype. It is not affiliated with any game publisher.",
@@ -161,33 +160,6 @@ const THEME_ADAPTER = {
   },
 };
 
-const SAVE_MODE_ADAPTER = {
-  load() {
-    try {
-      const raw = window.localStorage.getItem(BRAND.saveModePreferenceKey);
-      const saved = raw ? JSON.parse(raw) : null;
-      return saved?.saveMode === "sessionless" ? "sessionless" : "saveAll";
-    } catch (error) {
-      console.warn("Could not load save mode preference.", error);
-      return "saveAll";
-    }
-  },
-  save(saveMode) {
-    try {
-      window.localStorage.setItem(
-        BRAND.saveModePreferenceKey,
-        JSON.stringify({
-          schemaVersion: 1,
-          savedAt: new Date().toISOString(),
-          saveMode,
-        })
-      );
-    } catch (error) {
-      console.warn("Could not save save mode preference.", error);
-    }
-  },
-};
-
 const GAME_ARCHIVE_ADAPTER = {
   load() {
     try { return QCAccount.read().games; }
@@ -211,7 +183,6 @@ const initialState = () =>
   QC.createInitialState({
     layoutMode: LAYOUT_ADAPTER.load(),
     themeMode: THEME_ADAPTER.load(),
-    saveMode: SAVE_MODE_ADAPTER.load(),
   });
 
 let state = hydrateState(STORAGE_ADAPTER.load()) || initialState();
@@ -278,9 +249,7 @@ document.addEventListener("pointerup", releaseActiveButtonPress, true);
 document.addEventListener("pointercancel", releaseActiveButtonPress, true);
 
 function hydrateState(savedState) {
-  const defaults = initialState();
-  const restored = QC.hydrateState(savedState, defaults);
-  return restored && { ...restored, saveMode: defaults.saveMode };
+  return QC.hydrateState(savedState, initialState());
 }
 
 function persist() {
@@ -289,8 +258,9 @@ function persist() {
 
 function setState(partial, options = {}) {
   const scoreScrollTop = options.skipScoreScroll ? getLiveScoreboardScrollTop() : null;
+  const finished = !state.gameOver && partial.gameOver;
   state = { ...state, ...partial };
-  persist();
+  if (!finished || !saveCompletedGame()) persist();
   render({ ...options, scoreScrollTop });
 }
 
@@ -336,7 +306,6 @@ function renderStart(app) {
         <button class="ghost" data-action="history">Game History</button>
       </div>
       <div class="settings-row">
-        ${QCAccount.scope() ? "" : renderSaveModePicker()}
         ${renderThemeMenu()}
       </div>
       ${QCCloud.summary}
@@ -350,7 +319,6 @@ function renderStart(app) {
   bind("[data-action='confirm-start-game']", "click", beginNewGameSetup);
   bind("[data-action='history']", "click", () => setState({ screen: "history", returnScreen: "start" }));
   bind("[data-action='new']", "click", startFreshGame);
-  bind("[data-save-mode]", "change", (event) => setSaveMode(event.currentTarget.value));
   bind("[data-theme-mode]", "change", (event) => setThemeMode(event.currentTarget.value));
 }
 
@@ -359,18 +327,6 @@ function renderStartGameConfirm() {
     <div class="end-game-confirm start-game-confirm">
       <button class="ghost" data-action="cancel-start-game">Keep Playing</button>
       <button class="danger" data-action="confirm-start-game">End & Start</button>
-    </div>
-  `;
-}
-
-function renderSaveModePicker() {
-  return `
-    <div class="save-mode">
-      <label for="save-mode">Game Saving</label>
-      <select id="save-mode" data-save-mode>
-        <option value="sessionless" ${state.saveMode === "sessionless" ? "selected" : ""}>Sessionless</option>
-        <option value="saveAll" ${state.saveMode === "saveAll" ? "selected" : ""}>Save All Games</option>
-      </select>
     </div>
   `;
 }
@@ -816,9 +772,6 @@ function renderBonusLines() {
 function renderResults(app) {
   const rankings = getRankings();
   const assignsWinner = doesAssignWinner();
-  if (QCAccount.scope() || state.saveMode === "saveAll") {
-    saveCompletedGame();
-  }
   const savedGame = state.recordedGameId ? GAME_ARCHIVE_ADAPTER.find(state.recordedGameId) : null;
   app.innerHTML = `
     <section class="screen results-screen">
@@ -1411,12 +1364,6 @@ function normalizeThemeMode(themeMode) {
   return Object.prototype.hasOwnProperty.call(BRAND.themes, themeMode) ? themeMode : DEFAULT_THEME_MODE;
 }
 
-function setSaveMode(saveMode) {
-  const nextSaveMode = saveMode === "saveAll" ? "saveAll" : "sessionless";
-  SAVE_MODE_ADAPTER.save(nextSaveMode);
-  setState({ saveMode: nextSaveMode });
-}
-
 function getEventButton(event) {
   return event.target instanceof Element ? event.target.closest("button") : null;
 }
@@ -1711,7 +1658,7 @@ function submitTurn() {
     return;
   }
   state = QC.submitTurn(state, new Date().toISOString());
-  persist();
+  if (!state.gameOver || !saveCompletedGame()) persist();
   render();
 }
 
