@@ -20,16 +20,22 @@ if (process.env.VERCEL_ENV === "preview") {
   const archive = { schemaVersion: 1, games: [game] };
   try {
     assert.equal(await store.save(owner, archive, 0), null);
+    const manual = await store.save(owner, archive, 0, { manual: true });
+    assert.equal(manual.enabled, false);
+    assert.equal(manual.revision, 1);
+    assert.equal(await store.save(owner, archive, 0, { manual: true }), null);
     assert.equal((await store.setEnabled(owner, true)).enabled, true);
-    assert.equal((await store.save(owner, archive, 0)).revision, 1);
+    assert.equal((await store.save(owner, archive, 1)).revision, 2);
     assert.deepEqual((await store.get(owner)).archive, archive);
     assert.equal(await store.get(owner + "_other"), null);
     assert.equal((await store.setEnabled(owner, false)).enabled, false);
-    assert.equal(await store.save(owner, archive, 1), null);
+    assert.equal(await store.save(owner, archive, 2), null);
     assert.deepEqual((await store.get(owner)).archive, archive);
+    assert.equal((await store.save(owner, null, 2, { manual: true })).backedUpAt, null);
+    assert.equal((await store.get(owner)).archive, null);
   } finally {
     await store.clear(owner);
   }
   assert.equal((await store.get(owner)).archive, null);
-  console.log("PASS: Neon account snapshot, opt-in, recovery after turning off, and deletion.");
+  console.log("PASS: Neon account snapshot, manual save with backup off, opt-in, account scope, and deletion.");
 }

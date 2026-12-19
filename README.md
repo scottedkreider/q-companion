@@ -95,7 +95,7 @@ Enter the total base score for the current turn, then use bonus buttons if neede
 
 Turn on **Cloud Backup** in the start menu after signing in with Google. While the app is open and online, it backs up the account’s finished games. Turning the switch off keeps the last cloud copy available. Guest history stays in the browser.
 
-On a new browser, signing in restores the latest account backup. **Game History → Backup & restore** can restore missing games on a browser that already has local history. Existing games keep their local edits. The same menu offers JSON export/import and deletion of the current cloud backup.
+Signing in adds missing account games to the browser’s Game History and keeps local edits. A cloud icon marks a game saved to the account. Use **Cloud+** to save one game or its local edits, including while automatic backup is off. **Cloud Backup Options** can delete the whole cloud backup while keeping browser history.
 
 Use separate Neon environments for preview and production. Apply `db/migrations/004_account_backups.sql` after migrations 002 and 003, with the existing restricted `q_hybrid_app` role. The migration copies the latest recoverable per-game records once and initializes the new setting to off. Configure `QC_HYBRID_DATABASE_URL`, `NEON_AUTH_BASE_URL`, and `NEON_AUTH_JWKS_URL` on Vercel.
 

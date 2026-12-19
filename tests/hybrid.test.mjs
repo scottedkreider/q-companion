@@ -29,12 +29,12 @@ test("guest and account archives retain their existing storage keys", () => {
   values.set("q-companion.gameArchive.v1", JSON.stringify(archive));
   const storage = createStorage(root);
   storage.setScope("A");
-  assert.equal(storage.hasArchive("A"), false);
+  assert.equal(values.has("q-companion.gameArchive.v1.account.A"), false);
   assert.equal(storage.read().games.length, 0);
   storage.saveGames([game], "A", 2);
   assert.equal(createStorage(root).read().backupRevision, 2);
   storage.saveGames([]);
-  assert.equal(storage.hasArchive("A"), true);
+  assert.equal(values.has("q-companion.gameArchive.v1.account.A"), true);
   storage.setScope("B");
   assert.equal(storage.read().games.length, 0);
   storage.setScope("");
@@ -74,13 +74,13 @@ test("cloud backup is opt-in, scoped to the signed-in owner, and restorable afte
   const store = {
     get: read,
     setEnabled: (owner, enabled) => write(owner, { enabled }),
-    save: (owner, snapshot, revision) => read(owner).enabled && read(owner).revision === revision
+    save: (owner, snapshot, revision, { manual = false } = {}) => (manual || read(owner).enabled) && read(owner).revision === revision
       ? write(owner, { archive: snapshot, revision: revision + 1, backedUpAt: now }) : null,
     clear: owner => write(owner, { ...empty, revision: read(owner).revision + 1 }),
   };
   let actor = "A";
   const handle = createBackupHandler({ identify: () => actor ? { id: actor } : null, getStore: () => store });
-  const request = (method = "GET", body) => handle(new Request("https://app.test/api/backup", {
+  const request = (method = "GET", body, query = "") => handle(new Request("https://app.test/api/backup" + query, {
     method, headers: { "content-type": "application/json" },
     ...(body ? { body: JSON.stringify(body) } : {}),
   }));
@@ -96,6 +96,16 @@ test("cloud backup is opt-in, scoped to the signed-in owner, and restorable afte
   assert.equal((await request("PATCH", { enabled: false })).status, 200);
   assert.equal((await request("PUT", { archive, revision: 1 })).status, 409);
   assert.deepEqual((await (await request()).json()).archive, archive);
+  const second = { ...game, id: "single-save", notes: "Updated" };
+  const added = await (await request("POST", { game: second, revision: 1 })).json();
+  assert.equal(added.enabled, false);
+  assert.deepEqual(added.archive.games, [second, game]);
+  assert.equal((await request("POST", { game: second, revision: 1 })).status, 200);
+  assert.equal((await request("POST", { game: { ...second, notes: "Stale" }, revision: 1 })).status, 409);
+  assert.equal((await request("POST", { game: {}, revision: 2 })).status, 400);
+  const query = "?game=" + encodeURIComponent(second.id);
+  assert.equal((await request("DELETE", undefined, query + "&revision=1")).status, 409);
+  assert.deepEqual((await (await request("DELETE", undefined, query + "&revision=2")).json()).archive, archive);
   assert.equal((await request("DELETE")).status, 200);
   assert.equal((await (await request()).json()).archive, null);
   actor = null;

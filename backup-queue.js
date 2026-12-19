@@ -3,27 +3,46 @@
 
   const storage = root.QCAccount;
   const format = root.QCArchive;
+  const emptyArchive = { schemaVersion: 1, games: [] };
   let identity, user, backup, timer;
+  let backedUpGames = new Map(), session = 0;
   let checking = false, loading = false, busy = false, signingOut = false, note = "";
   let onScope, onChange;
   const notify = () => onChange();
   const owner = () => user?.id === storage.scope() ? user.id : null;
 
-  async function request(account, method = "GET", body) {
+  async function request(account, method = "GET", body, query = "") {
+    const started = session;
+    const verifyAccount = () => {
+      if (started !== session || owner() !== account) throw Error("The signed-in account changed.");
+    };
     const token = await identity.token(account);
-    if (owner() !== account) throw Error("The signed-in account changed.");
+    verifyAccount();
     const headers = { Authorization: "Bearer " + token, "X-QC-Owner": account };
     const options = { method, headers, cache: "no-store" };
     if (body !== undefined) {
       headers["Content-Type"] = "application/json";
       options.body = JSON.stringify(body);
     }
-    const response = await fetch("/api/backup", options);
-    if (owner() !== account) throw Error("The signed-in account changed.");
+    const response = await fetch("/api/backup" + query, options);
+    const data = await response.json().catch(() => ({}));
+    verifyAccount();
     if (response.status === 413) throw Error("Cloud backup is too large. Your local games are still available.");
-    const data = await response.json();
-    if (!response.ok) throw Error(data.error || "Cloud backup is unavailable.");
+    if (!response.ok) {
+      const error = Error(data.error || "Cloud backup is unavailable.");
+      error.status = response.status;
+      throw error;
+    }
     return data;
+  }
+
+  function resetCloud() {
+    session++;
+    clearTimeout(timer);
+    backup = undefined;
+    backedUpGames.clear();
+    note = "";
+    identity.clearToken();
   }
 
   function schedule() {
@@ -31,19 +50,34 @@
     if (owner() && backup?.enabled && navigator.onLine) timer = setTimeout(flush, 350);
   }
 
+  function acceptBackup(account, saved, { recover = false, acknowledged = false } = {}) {
+    const remote = saved.archive ? format.validate(saved.archive) : emptyArchive;
+    const fingerprints = new Map(remote.games.map(game => [game.id, format.canonical(game)]));
+    const local = storage.read(account);
+    const merged = recover && remote.games.length
+      ? format.merge({ schemaVersion: 1, games: local.games }, remote)
+      : { archive: { schemaVersion: 1, games: local.games }, added: 0 };
+    const games = merged.archive.games;
+    const matched = fingerprints.size === games.reduce((count, game) =>
+      count + Number(fingerprints.get(game.id) === format.canonical(game)), 0);
+    const revision = matched || acknowledged ? saved.revision : undefined;
+    if (merged.added || (games.length && revision !== undefined && local.backupRevision !== revision)) {
+      storage.saveGames(games, account, revision);
+    }
+    backup = saved;
+    backedUpGames = fingerprints;
+    if (merged.added) root.dispatchEvent(new Event("qc-archive-refresh"));
+  }
+
   async function load(account) {
+    const started = session;
     loading = true;
     notify();
     try {
-      const saved = await request(account);
-      if (saved.archive && !storage.hasArchive(account)) {
-        storage.saveGames(format.validate(saved.archive).games, account, saved.revision);
-        root.dispatchEvent(new Event("qc-archive-refresh"));
-      }
-      backup = saved;
+      acceptBackup(account, await request(account), { recover: true });
       note = "";
     } catch (error) {
-      if (owner() === account) note = error.message;
+      if (started === session && owner() === account) note = error.message;
     } finally {
       loading = false;
       notify();
@@ -67,13 +101,10 @@
     if (checking || signingOut || !identity?.available || storage.guestMode()) return;
     checking = true;
     try {
+      const started = session;
       const next = await identity.session();
-      if (signingOut || storage.guestMode()) return;
-      if (next?.id !== user?.id) {
-        clearTimeout(timer);
-        backup = undefined;
-        identity.clearToken();
-      }
+      if (started !== session || signingOut || storage.guestMode()) return;
+      if (next?.id !== user?.id) resetCloud();
       user = next;
       resumeScope();
     } catch {
@@ -86,16 +117,19 @@
 
   async function change(action) {
     const account = owner();
-    if (!account || busy) return;
+    if (!account || busy || loading || signingOut) return;
+    const started = session;
     busy = true;
     notify();
     try {
       const result = await action(account);
-      if (owner() === account) note = "";
-      if (result !== false) schedule();
+      if (started === session && owner() === account) note = "";
       return result;
     } catch (error) {
-      if (owner() === account) note = error.message;
+      if (started === session && owner() === account) {
+        if (error.status === 409) await load(account);
+        if (started === session && owner() === account) note = error.message;
+      }
       return undefined;
     } finally {
       busy = false;
@@ -105,22 +139,25 @@
 
   async function flush() {
     if (!backup?.enabled || !navigator.onLine) return;
-    await change(async account => {
+    const saved = await change(async account => {
       const local = storage.read(account);
-      const archive = { schemaVersion: 1, games: local.games };
-      if (!archive.games.length || format.canonical(archive) === format.canonical(backup.archive)) return false;
+      if (!local.games.length) return false;
 
-      if (backup.archive && local.backupRevision !== backup.revision) {
-        const localById = new Map(local.games.map(game => [game.id, format.canonical(game)]));
-        const includesBackup = backup.archive.games.every(game => localById.get(game.id) === format.canonical(game));
-        if (!includesBackup) throw Error("Restore the existing backup before backing up these games.");
-      }
+      const localArchive = { schemaVersion: 1, games: local.games };
+      const remote = backup.archive ?? emptyArchive;
+      // An unreconciled browser can add games while preserving differing cloud copies.
+      const reconciled = !backup.archive || local.backupRevision === backup.revision;
+      const archive = reconciled
+        ? format.merge(localArchive, remote).archive
+        : format.merge(remote, localArchive).archive;
+      if (archive.games.length === backedUpGames.size &&
+          archive.games.every(game => backedUpGames.get(game.id) === format.canonical(game))) return false;
 
-      const updated = await request(account, "PUT", { archive, revision: backup.revision });
-      backup = { ...updated, archive };
-      storage.saveGames(storage.read(account).games, account, updated.revision);
+      const result = await request(account, "PUT", { archive, revision: backup.revision });
+      acceptBackup(account, { ...result, archive }, { acknowledged: reconciled });
       return true;
     });
+    if (saved) schedule();
   }
 
   function init(options) {
@@ -130,6 +167,7 @@
     if (root.QCIdentity) ready();
     else root.addEventListener("qc-identity-ready", ready, { once: true });
     root.addEventListener("online", () => { void refresh(); schedule(); });
+    root.addEventListener("offline", notify);
     root.addEventListener("pageshow", () => { void refresh(); schedule(); });
     root.document.addEventListener("visibilitychange", () => {
       if (!root.document.hidden) { void refresh(); schedule(); }
@@ -141,9 +179,16 @@
     status() {
       return {
         available: !!identity?.available, signedIn: !!owner(),
-        ready: !!backup, enabled: !!backup?.enabled, backedUpAt: backup?.backedUpAt,
+        ready: !!owner() && !!backup, enabled: !!owner() && !!backup?.enabled,
+        backedUpAt: owner() ? backup?.backedUpAt : null,
         busy: busy || loading || signingOut, note,
       };
+    },
+    gameState(game) {
+      if (!owner() || !backup) return "unknown";
+      const saved = backedUpGames.get(game.id);
+      if (saved === undefined) return "local";
+      return saved === format.canonical(game) ? "saved" : "changed";
     },
     async signIn() {
       storage.setGuestMode(false);
@@ -152,45 +197,54 @@
     },
     async signOut() {
       signingOut = true;
+      session++;
       clearTimeout(timer);
       notify();
       try {
         await identity.signOut();
-        identity.clearToken();
+        resetCloud();
         storage.setGuestMode(true);
-        user = backup = undefined;
-        note = "";
+        user = null;
         onScope("");
       } finally {
         signingOut = false;
         notify();
       }
     },
-    setEnabled(enabled) {
+    async setEnabled(enabled) {
       clearTimeout(timer);
-      return change(async account => {
+      const changed = await change(async account => {
         const updated = await request(account, "PATCH", { enabled });
-        backup = updated.revision === backup.revision
-          ? { ...backup, ...updated }
-          : await request(account);
+        if (updated.revision === backup.revision) backup = { ...backup, ...updated };
+        else acceptBackup(account, await request(account), { recover: true });
         return true;
       });
+      if (changed) schedule();
+      return changed;
     },
-    restore() {
+    async saveGame(game) {
+      const saved = await change(async account => {
+        const acknowledged = !backup.archive || storage.read(account).backupRevision === backup.revision;
+        const updated = await request(account, "POST", { game, revision: backup.revision });
+        acceptBackup(account, updated, { acknowledged });
+        return true;
+      });
+      if (saved) schedule();
+      return saved;
+    },
+    deleteGame(gameId) {
+      clearTimeout(timer);
       return change(async account => {
-        const saved = await request(account);
-        backup = saved;
-        if (!saved.archive) return "No cloud backup yet.";
-        const local = storage.read(account);
-        const merged = format.merge({ schemaVersion: 1, games: local.games }, saved.archive);
-        storage.saveGames(merged.archive.games, account, saved.revision);
-        return merged.added + " games restored.";
+        const acknowledged = storage.read(account).backupRevision === backup.revision;
+        const query = "?game=" + encodeURIComponent(gameId) + "&revision=" + backup.revision;
+        acceptBackup(account, await request(account, "DELETE", undefined, query), { acknowledged });
+        return true;
       });
     },
     clear() {
       clearTimeout(timer);
       return change(async account => {
-        backup = await request(account, "DELETE");
+        acceptBackup(account, await request(account, "DELETE"));
         return true;
       });
     },

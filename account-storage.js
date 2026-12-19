@@ -48,6 +48,5 @@
 
   return {
     key, scope: () => scope, setScope, read, saveGames, guestMode, setGuestMode,
-    hasArchive: owner => storage().getItem(key(ARCHIVE, owner)) !== null,
   };
 });

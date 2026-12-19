@@ -23,12 +23,23 @@ export function createBackupStore(url) {
         ON CONFLICT (owner_id) DO UPDATE SET enabled = EXCLUDED.enabled
         RETURNING enabled, revision, backed_up_at AS "backedUpAt"`);
     },
-    save(owner, archive, expectedRevision) {
+    save(owner, archive, expectedRevision, { manual = false } = {}) {
+      const payload = archive ? JSON.stringify(archive) : null;
+      if (manual && expectedRevision === 0) {
+        return scoped(owner, sql`
+          INSERT INTO qcloud.account_backups (owner_id, archive, revision, backed_up_at)
+          VALUES (${owner}, ${payload}::jsonb, 1, now())
+          ON CONFLICT (owner_id) DO UPDATE SET archive = EXCLUDED.archive,
+            revision = 1, backed_up_at = EXCLUDED.backed_up_at
+          WHERE account_backups.revision = 0
+          RETURNING enabled, revision, backed_up_at AS "backedUpAt"`);
+      }
+
       return scoped(owner, sql`
         UPDATE qcloud.account_backups
-        SET archive = ${JSON.stringify(archive)}::jsonb,
-            revision = revision + 1, backed_up_at = now()
-        WHERE owner_id = ${owner} AND enabled AND revision = ${expectedRevision}
+        SET archive = ${payload}::jsonb, revision = revision + 1,
+            backed_up_at = CASE WHEN ${payload}::jsonb IS NULL THEN NULL ELSE now() END
+        WHERE owner_id = ${owner} AND (enabled OR ${manual}) AND revision = ${expectedRevision}
         RETURNING enabled, revision, backed_up_at AS "backedUpAt"`);
     },
     clear(owner) {

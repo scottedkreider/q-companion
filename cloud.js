@@ -1,7 +1,6 @@
 (function (root) {
   "use strict";
 
-  const archiveFormat = root.QCArchive;
   const storage = root.QCAccount;
   const backup = root.QCBackup;
   const summary = `
@@ -14,19 +13,14 @@
       <button type="button" class="ghost" data-cloud-sign-out hidden>Sign out</button>
     </div>`;
   const markup = `
-    <details class="panel stack" data-archive-tools>
-      <summary>Backup &amp; restore</summary>
-      <div class="button-row">
-        <button type="button" class="ghost" data-export>Export JSON</button>
-        <button type="button" class="ghost" data-import>Import JSON</button>
-      </div>
-      <input type="file" data-file accept=".json,application/json" hidden>
-      <div class="button-row" data-cloud-actions hidden>
-        <button type="button" class="ghost" data-restore>Restore Backup</button>
-        <button type="button" class="danger" data-cloud-clear>Delete Cloud Backup</button>
-      </div>
-      <p class="muted" data-status role="status"></p>
+    <p class="muted" data-history-cloud-status role="status" hidden></p>
+    <details class="panel stack" data-cloud-options hidden>
+      <summary>Cloud Backup Options</summary>
+      <div><button type="button" class="subtle-history-action delete-history-control" data-cloud-clear>Delete Cloud Backup</button></div>
     </details>`;
+  const gameActions = `
+    <span class="history-cloud-icon" role="img" aria-label="Saved to your account" title="Saved to your account" data-cloud-saved hidden><span class="history-cloud-glyph" aria-hidden="true"></span></span>
+    <button type="button" class="history-cloud-action" data-cloud-save-game hidden><span class="history-cloud-glyph" aria-hidden="true"></span><span class="history-cloud-plus" aria-hidden="true">+</span></button>`;
 
   function refresh() {
     const state = backup.status();
@@ -62,59 +56,50 @@
         }
       }
     }
-    const controls = document.querySelector("[data-cloud-actions]");
-    if (controls) {
-      controls.hidden = !state.signedIn;
-      controls.querySelectorAll("button").forEach(button => {
-        button.disabled = state.busy || !navigator.onLine;
-      });
-    }
+    refreshHistory(state);
   }
 
-  function bind(panel, { onRestored }) {
-    const message = panel.querySelector("[data-status]");
-    const file = panel.querySelector("[data-file]");
-    const archive = () => ({ schemaVersion: 1, games: storage.read().games });
-    const run = action => async () => {
-      try { await action(); } catch (error) { message.textContent = error.message; }
+  function refreshHistory(state) {
+    const history = document.querySelector("[data-cloud-history]");
+    if (!history) return;
+    const message = history.querySelector("[data-history-cloud-status]");
+    const options = history.querySelector("[data-cloud-options]");
+    const clear = options.querySelector("[data-cloud-clear]");
+    message.textContent = state.note;
+    message.hidden = !state.signedIn || !state.note;
+    options.hidden = !state.signedIn || !state.backedUpAt;
+    clear.disabled = state.busy || !navigator.onLine;
+    clear.onclick = async () => {
+      if (!root.confirm("Delete your cloud backup and turn off automatic backup? Local games are kept.")) return;
+      if (await backup.clear() && message.isConnected) {
+        message.textContent = "Cloud backup deleted.";
+        message.hidden = false;
+      }
     };
 
-    panel.querySelector("[data-export]").onclick = run(() => {
-      const url = URL.createObjectURL(new Blob([archiveFormat.encode(archive())], { type: "application/json" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "q-companion-history-" + new Date().toISOString().slice(0, 10) + ".json";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      message.textContent = "Local history exported.";
-    });
-    panel.querySelector("[data-import]").onclick = () => file.click();
-    file.onchange = run(async () => {
-      const owner = storage.scope();
-      const selected = file.files?.[0];
-      file.value = "";
-      if (!selected) return;
-      if (selected.size > archiveFormat.MAX_LOCAL_BYTES) throw Error("Archive too large.");
-      const incoming = archiveFormat.parse(await selected.text());
-      if (!panel.isConnected || owner !== storage.scope()) return;
-      const merged = archiveFormat.merge(archive(), incoming);
-      if (!root.confirm("Import " + merged.added + " games? Existing games are kept.")) return;
-      storage.saveGames(merged.archive.games);
-      backup.schedule();
-      onRestored(merged.added + " games imported.");
-    });
-    panel.querySelector("[data-restore]").onclick = run(async () => {
-      const result = await backup.restore();
-      if (!panel.isConnected) return;
-      if (result) onRestored(result);
-      else message.textContent = backup.status().note;
-    });
-    panel.querySelector("[data-cloud-clear]").onclick = run(async () => {
-      if (!root.confirm("Delete your cloud backup and turn off automatic backup? Local games are kept.")) return;
-      const cleared = await backup.clear();
-      if (panel.isConnected) message.textContent = cleared ? "Cloud backup deleted." : backup.status().note;
+    let games = new Map();
+    if (state.ready) {
+      try { games = new Map(storage.read().games.map(game => [game.id, game])); }
+      catch { /* The local history remains untouched. */ }
+    }
+    history.querySelectorAll("[data-history-cloud]").forEach(row => {
+      const game = games.get(row.dataset.historyCloud);
+      const status = game ? backup.gameState(game) : "unknown";
+      const marker = row.querySelector("[data-cloud-saved]");
+      const save = row.querySelector("[data-cloud-save-game]");
+      const wasFocused = document.activeElement === save;
+      marker.hidden = status !== "saved";
+      save.hidden = status !== "local" && status !== "changed";
+      row.hidden = marker.hidden && save.hidden;
+      if (wasFocused && save.hidden) row.parentElement.querySelector("[data-history-id]")?.focus();
+      if (save.hidden) return;
+      const label = status === "changed" ? "Save these changes to your account" : "Save to your account";
+      save.setAttribute("aria-label", label);
+      save.title = label;
+      save.disabled = state.busy || !navigator.onLine;
+      save.onclick = () => { void backup.saveGame(game); };
     });
   }
 
-  root.QCCloud = { markup, summary, bind, refresh };
+  root.QCCloud = { markup, summary, gameActions, refresh };
 })(window);

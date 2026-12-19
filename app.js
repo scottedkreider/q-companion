@@ -210,7 +210,7 @@ document.addEventListener("DOMContentLoaded", () => {
     onChange() { QCCloud.refresh(); },
   });
   window.addEventListener("qc-archive-refresh", () => {
-    if (["history","start"].includes(state.screen)) render();
+    if (state.screen === "history") render();
   });
 });
 
@@ -900,11 +900,12 @@ function renderRecordGame(app) {
 }
 
 function renderHistory(app) {
-  const games = GAME_ARCHIVE_ADAPTER.load();
+  const games = [...GAME_ARCHIVE_ADAPTER.load()]
+    .sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt));
   const backLabel = getReturnToGameLabel();
   const hasActiveGame = hasGameInProgress();
   app.innerHTML = `
-    <section class="screen results-screen">
+    <section class="screen results-screen" data-cloud-history>
       ${renderHeader("Game History", "Browse saved games. This does not change the active game.")}
       <div class="history-list">
         ${
@@ -921,14 +922,6 @@ function renderHistory(app) {
     </section>
   `;
 
-  QCCloud.bind(app.querySelector("[data-archive-tools]"), {
-    onRestored(message) {
-      if (state.screen !== "history") return;
-      render();
-      const panel = document.querySelector("[data-archive-tools]");
-      if (panel) { panel.open = true; panel.querySelector("[data-status]").textContent = message; }
-    },
-  });
   bind("[data-action='back']", "click", () => setState({ screen: hasActiveGame ? "game" : getHistoryBackScreen(), returnScreen: "start" }));
   bind("[data-action='start-screen']", "click", () => setState({ screen: "start", returnScreen: "start" }));
   document.querySelectorAll("[data-history-id]").forEach((button) => {
@@ -942,13 +935,16 @@ function renderHistoryCard(game) {
   const finalScores = [...game.players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   const savedDate = formatCompactDate(game.savedAt);
   return `
-    <button class="history-card" data-history-id="${escapeAttribute(game.id)}">
-      <span class="history-card-main">
-        <span class="history-card-date">${escapeHtml(savedDate)}</span>
-        <strong>${escapeHtml(game.title)}</strong>
-      </span>
-      <span class="history-card-score">${escapeHtml(formatInitialScores(finalScores))}</span>
-    </button>
+    <div class="history-row">
+      <button class="history-card" data-history-id="${escapeAttribute(game.id)}">
+        <span class="history-card-main">
+          <span class="history-card-date">${escapeHtml(savedDate)}</span>
+          <strong>${escapeHtml(game.title)}</strong>
+        </span>
+        <span class="history-card-score">${escapeHtml(formatInitialScores(finalScores))}</span>
+      </button>
+      <div class="history-cloud" data-history-cloud="${escapeAttribute(game.id)}" hidden>${QCCloud.gameActions}</div>
+    </div>
   `;
 }
 
@@ -1006,7 +1002,7 @@ function renderHistoryDetail(app) {
   bind("[data-action='edit-history-notes']", "click", () => setState({ screen: "editHistoryNotes", historySelectedId: game.id, deleteHistoryArmedId: null }));
   bind("[data-action='arm-delete-history']", "click", () => setState({ deleteHistoryArmedId: game.id }));
   bind("[data-action='cancel-delete-history']", "click", () => setState({ deleteHistoryArmedId: null }));
-  bind("[data-action='confirm-delete-history']", "click", () => deleteHistoryGame(game.id));
+  bind("[data-action='confirm-delete-history']", "click", (event) => deleteHistoryGame(game.id, event.currentTarget));
   setTimeout(scrollScoreSheetsToBottom, 0);
 }
 
@@ -1048,10 +1044,13 @@ function renderHistoryDeleteControls(game) {
     return `<button class="subtle-history-action delete-history-control" data-action="arm-delete-history">Delete Saved Game</button>`;
   }
 
+  const alsoCloud = ["saved", "changed"].includes(QCBackup.gameState(game));
   return `
     <div class="end-game-confirm history-delete-confirm">
+      <p class="muted">${alsoCloud ? "Delete from this browser and your account?" : "Delete from this browser?"}</p>
       <button class="ghost" data-action="cancel-delete-history">Keep Saved Game</button>
-      <button class="danger" data-action="confirm-delete-history">Delete</button>
+      <button class="danger" data-action="confirm-delete-history" data-delete-cloud="${alsoCloud}">Delete</button>
+      <p class="muted" data-history-delete-status role="status" hidden></p>
     </div>
   `;
 }
@@ -1101,15 +1100,33 @@ function saveScoreEdit(event) {
   render();
 }
 
-function deleteHistoryGame(gameId) {
-  if (!GAME_ARCHIVE_ADAPTER.delete(gameId)) return;
-  setState({
-    screen: "history",
-    historySelectedId: null,
-    deleteHistoryArmedId: null,
-    recordedGameId: state.recordedGameId === gameId ? null : state.recordedGameId,
-    returnScreen: "history",
-  });
+async function deleteHistoryGame(gameId, button) {
+  const owner = QCAccount.scope();
+  const message = button.parentElement.querySelector("[data-history-delete-status]");
+  button.disabled = true;
+  if (button.dataset.deleteCloud === "true" && !await QCBackup.deleteGame(gameId)) {
+    message.textContent = QCBackup.status().note || "Cloud backup is busy. Try again.";
+    message.hidden = false;
+    button.disabled = false;
+    return;
+  }
+  if (owner !== QCAccount.scope()) return;
+  if (!GAME_ARCHIVE_ADAPTER.delete(gameId)) {
+    button.disabled = false;
+    return;
+  }
+  const recordedGameId = state.recordedGameId === gameId ? null : state.recordedGameId;
+  if (state.historySelectedId === gameId) {
+    setState({
+      screen: "history",
+      historySelectedId: null,
+      deleteHistoryArmedId: null,
+      recordedGameId,
+      returnScreen: "history",
+    });
+  } else if (state.screen === "history" || state.recordedGameId !== recordedGameId) {
+    setState({ recordedGameId });
+  }
 }
 
 function renderScoreSheet() {

@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import QC from "../core.js";
 import { createBackupHandler } from "../server/backup-handler.mjs";
 
 const server = createServer(async (req, res) => {
@@ -23,6 +24,7 @@ const browser = await chromium.launch({
 const rows = new Map();
 const empty = { enabled: false, archive: null, revision: 0, backedUpAt: null };
 let uploads = 0;
+let failNextSave = false;
 const read = id => rows.get(id) ?? empty;
 const write = (id, patch) => {
   const current = { ...read(id), ...patch };
@@ -38,10 +40,10 @@ const handler = createBackupHandler({
     get: read,
     setEnabled: (id, enabled) => write(id, { enabled }),
     clear: id => write(id, { ...empty, revision: read(id).revision + 1 }),
-    save(id, archive, revision) {
-      if (!read(id).enabled || read(id).revision !== revision) return null;
+    save(id, archive, revision, { manual = false } = {}) {
+      if ((!read(id).enabled && !manual) || read(id).revision !== revision) return null;
       uploads++;
-      return write(id, { archive, revision: revision + 1, backedUpAt: new Date().toISOString() });
+      return write(id, { archive, revision: revision + 1, backedUpAt: archive ? new Date().toISOString() : null });
     },
   }),
 });
@@ -66,8 +68,12 @@ async function phone() {
   await context.route("**/auth-bundle.js", route => route.fulfill({
     status: 200, contentType: "application/javascript", body: mockIdentity,
   }));
-  await context.route("**/api/backup", async route => {
+  await context.route("**/api/backup**", async route => {
     const req = route.request();
+    if (req.method() === "POST" && failNextSave) {
+      failNextSave = false;
+      return route.fulfill({ status: 503, json: { error: "Try again later." } });
+    }
     const response = await handler(new Request(req.url(), {
       method: req.method(), headers: req.headers(), body: req.postData() ?? undefined,
     }));
@@ -108,6 +114,23 @@ async function finishGame(page) {
   await page.locator("[data-action='confirm-end-game']").click();
 }
 
+const now = "2026-05-03T12:00:00.000Z";
+const fixture = (id, notes = "") => QC.makeGameSnapshot({
+  ...QC.createInitialState(), playerCount: 2, players: QC.makeDefaultPlayers(2, ["A", "B"]),
+  gameStartedAt: now, gameOver: true,
+}, { now, id, title: id, notes });
+const cloudOnly = fixture("from-account", "Recovered from the account");
+const same = fixture("in-both");
+const changed = fixture("different-notes", "Local notes");
+const local = fixture("browser-only");
+const extraLocal = fixture("second-browser-only");
+const row = (page, id) => page.locator(".history-row").filter({
+  has: page.locator("[data-history-id='" + id + "']"),
+});
+const gameButton = (page, id) => row(page, id).locator("[data-history-id]");
+const marker = (page, id) => row(page, id).getByRole("img", { name: "Saved to your account" });
+const cloudGame = id => read("A").archive?.games.find(game => game.id === id);
+
 try {
   const first = await phone();
   const page = first.page;
@@ -117,54 +140,93 @@ try {
   assert.equal(uploads, 0);
   await menu(page);
 
+  write("A", {
+    archive: { schemaVersion: 1, games: [cloudOnly, same, { ...changed, notes: "Cloud notes" }] },
+    revision: 1, backedUpAt: now,
+  });
+  await page.evaluate(entries => QCAccount.saveGames(entries, "A"), [same, changed, local, extraLocal]);
   await signIn(page);
-  assert.equal((await games(page)).length, 0);
+  await click(page, "Game History");
+  await marker(page, cloudOnly.id).waitFor();
+  await marker(page, same.id).waitFor();
+  assert.equal(await page.locator(".history-row").count(), 5);
+  assert.equal((await games(page)).find(game => game.id === changed.id).notes, "Local notes");
+  assert.equal(await button(page, "Restore Backup").count(), 0);
+  assert.equal(await button(page, "Export JSON").count(), 0);
+  assert.equal(await button(page, "Import JSON").count(), 0);
+  assert.equal(uploads, 0);
+
+  const uploadLocal = row(page, local.id).getByRole("button", { name: "Save to your account", exact: true });
+  failNextSave = true;
+  await uploadLocal.click();
+  await page.getByRole("status").filter({ hasText: "Try again later." }).waitFor();
+  assert.equal(cloudGame(local.id), undefined);
+  await uploadLocal.click();
+  await marker(page, local.id).waitFor();
+  assert.equal(uploads, 1);
+  assert.equal(read("A").enabled, false);
+  assert.equal(cloudGame(extraLocal.id), undefined);
+
+  await menu(page);
+  await toggle(page, false).click();
+  await waitFor(() => cloudGame(extraLocal.id));
+  assert.equal(cloudGame(changed.id).notes, "Cloud notes");
+  await click(page, "Game History");
+  await row(page, changed.id).getByRole("button", { name: "Save these changes to your account" }).click();
+  await marker(page, changed.id).waitFor();
+  assert.equal(cloudGame(changed.id).notes, "Local notes");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  await menu(page);
+  await page.getByLabel("Theme").selectOption("afterlight");
   await finishGame(page);
   await click(page, "Edit Notes");
   await page.locator("#game-notes").fill("Played on the first phone");
   await click(page, "Save Notes");
-  const [accountGame] = await games(page);
+  const accountGame = (await games(page)).find(game => game.notes === "Played on the first phone");
   assert.equal(accountGame.turnHistory[0].turnTotal, 5);
-  assert.equal(uploads, 0);
+  await waitFor(() => cloudGame(accountGame.id)?.notes === "Played on the first phone");
   await menu(page);
-  await toggle(page, false).click();
-  await waitFor(() => read("A").archive?.games[0]?.notes === "Played on the first phone");
+  await toggle(page, true).click();
+  await toggle(page, false).waitFor({ state: "visible" });
 
   const replacement = await phone();
   const other = replacement.page;
   await signIn(other);
-  await toggle(other, true).waitFor({ state: "visible" });
   await click(other, "Game History");
-  await other.locator("[data-history-id='" + accountGame.id + "']").waitFor();
-  assert.deepEqual(await games(other), [accountGame]);
-
-  await other.locator("[data-history-id='" + accountGame.id + "']").click();
-  await click(other, "Edit Notes");
-  await other.locator("#history-notes").fill("Edited on the replacement phone");
-  await click(other, "Update Notes");
-  await waitFor(() => read("A").archive?.games[0]?.notes === "Edited on the replacement phone");
-  await menu(other);
-  await toggle(other, true).click();
-  await toggle(other, false).waitFor({ state: "visible" });
-  assert.equal(read("A").enabled, false);
-  assert.equal(read("A").archive.games.length, 1);
+  await marker(other, accountGame.id).waitFor();
+  await replacement.context.setOffline(true);
+  await gameButton(other, cloudOnly.id).click();
+  await other.getByText("Recovered from the account", { exact: true }).waitFor();
+  await replacement.context.setOffline(false);
 
   await click(page, "Game History");
-  await page.locator("[data-archive-tools] summary").click();
-  await click(page, "Restore Backup");
-  await page.getByText("0 games restored.", { exact: true }).waitFor();
-  assert.equal((await games(page))[0].notes, "Played on the first phone");
+  await gameButton(page, cloudOnly.id).click();
+  await click(page, "Delete Saved Game");
+  await page.getByText("Delete from this browser and your account?", { exact: true }).waitFor();
+  await click(page, "Delete");
+  await page.getByRole("heading", { name: "Game History" }).waitFor();
+  assert.equal(cloudGame(cloudOnly.id), undefined);
+  assert.equal((await games(page)).some(game => game.id === cloudOnly.id), false);
   await menu(page);
   await click(page, "Sign out");
   await toggle(page, false).waitFor({ state: "visible" });
   assert.deepEqual(await games(page), [guestGame]);
+
+  await signIn(page);
+  await click(page, "Game History");
+  await marker(page, accountGame.id).waitFor();
+  assert.equal(await row(page, cloudOnly.id).count(), 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await menu(page);
+  await click(page, "Sign out");
   await page.evaluate(() => sessionStorage.setItem("next-id", "B"));
   await signIn(page);
   assert.equal((await games(page)).length, 0);
 
   assert.deepEqual(first.errors, []);
   assert.deepEqual(replacement.errors, []);
-  console.log("PASS: mobile gameplay, separate histories, backup switch, new-phone restore, and local edits preserved.");
+  console.log("PASS: mobile gameplay, account history, per-game saves and deletion, automatic backup, offline recovery, and separate guest history.");
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));
