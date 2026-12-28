@@ -271,7 +271,8 @@ function render(options = {}) {
   const theme = normalizeThemeMode(state.themeMode);
   if (document.documentElement.dataset.theme !== theme) {
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "afterlight" ? "#0c101b" : "#1f6f64");
+    const browserColor = { afterlight: "#0c101b", toyShop: "#15386e" }[theme] || "#1f6f64";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", browserColor);
   }
   app.className = state.screen === "game" && state.layoutMode === "wide" ? "app-shell app-wide" : "app-shell";
 

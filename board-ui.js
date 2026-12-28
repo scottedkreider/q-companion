@@ -393,8 +393,10 @@ const QCBoardUI = (() => {
           <label><input type="checkbox" name="winner" ${game.assignsWinner ? "checked" : "disabled"}>Winner</label>
           ${game.assignsWinner ? "" : '<small>No winner assigned for this game.</small>'}
         </fieldset>
-        <a class="board-download" download="q-companion-board.png">Download PNG</a>`);
+        <a class="board-download" download>Download PNG</a>`);
       const link = find("a");
+      const title = game.title.normalize().match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu)?.join("-")
+        || `Game-${game.id}`;
       const fields = find("fieldset");
       let url;
       function preview() {
@@ -415,7 +417,7 @@ const QCBoardUI = (() => {
           URL.revokeObjectURL(url);
           url = URL.createObjectURL(blob);
           link.href = url;
-          link.download = info ? "q-companion-results.png" : "q-companion-board.png";
+          link.download = `${title}-${info ? "results" : "board"}.png`;
           link.textContent = "Download PNG";
         }).catch(() => status("Couldn’t create the PNG. Please try again."));
       }

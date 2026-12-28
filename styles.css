@@ -112,45 +112,6 @@
   --radius: 6px;
 }
 
-[data-theme="toyShop"] {
-  --bg: #0057ff;
-  --surface: #ffffff;
-  --surface-strong: #ffffff;
-  --ink: #111111;
-  --muted: #333333;
-  --line: #111111;
-  --primary: #007a33;
-  --primary-strong: #005c26;
-  --accent: #ffd400;
-  --accent-soft: #ffd400;
-  --danger: #e30022;
-  --danger-strong: #b00018;
-  --shadow: 0 9px 0 rgba(0, 0, 0, 0.22), 0 18px 28px rgba(0, 0, 0, 0.16);
-  --body-wash:
-    radial-gradient(circle at 12% 18%, #ffd400 0 8%, transparent 8%),
-    radial-gradient(circle at 88% 14%, #e30022 0 9%, transparent 9%),
-    radial-gradient(circle at 18% 82%, #009a44 0 9%, transparent 9%),
-    radial-gradient(circle at 82% 80%, #ffffff 0 8%, transparent 8%),
-    linear-gradient(135deg, transparent 0 42%, rgba(255, 255, 255, 0.18) 42% 45%, transparent 45%),
-    #0057ff;
-  --display-bg: #111111;
-  --active-soft: #ffffff;
-  --score-paper-bg: #ffffff;
-  --score-header-bg: #ffd400;
-  --score-total-bg: #ffffff;
-  --score-open-bg: #ffffff;
-  --score-paper-line: rgba(0, 0, 0, 0.08);
-  --score-paper-break: rgba(227, 0, 34, 0.18);
-  --entry-pad-bg: #ffffff;
-  --photo-bg: #ffffff;
-  --winner-bg: #ffd400;
-  --table-center-bg: #ffffff;
-  --table-center-border: #009a44;
-  --settings-bg: #ffffff;
-  --settings-label: #111111;
-  --radius: 12px;
-}
-
 [data-theme="ti95"] {
   --bg: #0b7f78;
   --surface: #c0c0c0;
@@ -642,45 +603,6 @@ input:focus-visible {
     linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.08)),
     var(--danger);
   color: #fff7d8;
-}
-
-[data-theme="toyShop"] button {
-  border: 2px solid #111111;
-  border-radius: 14px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0.08)),
-    var(--surface-strong);
-  box-shadow:
-    inset 0 3px 0 rgba(255, 255, 255, 0.55),
-    inset 0 -4px 0 rgba(36, 32, 52, 0.13),
-    0 5px 0 rgba(36, 32, 52, 0.18);
-}
-
-[data-theme="toyShop"] button:active,
-[data-theme="toyShop"] button.is-pressing {
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.42),
-    inset 0 -1px 0 rgba(36, 32, 52, 0.14),
-    0 2px 0 rgba(36, 32, 52, 0.2);
-  filter: brightness(0.95) saturate(1.08);
-  transform: translateY(3px) scale(0.965);
-}
-
-[data-theme="toyShop"] .primary,
-[data-theme="toyShop"] .numpad .enter,
-[data-theme="toyShop"] .toggle-active {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(0, 0, 0, 0.04)),
-    var(--primary);
-  color: #fff9ea;
-}
-
-[data-theme="toyShop"] .danger,
-[data-theme="toyShop"] .toggle-active.danger {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(0, 0, 0, 0.04)),
-    var(--danger);
-  color: #fff9ea;
 }
 
 [data-theme] .brand-button {
@@ -1778,111 +1700,11 @@ input:focus-visible {
   text-shadow: 1px 1px 0 rgba(10, 28, 32, 0.45);
 }
 
-[data-theme="toyShop"] .panel,
-[data-theme="toyShop"] .entry-pad,
-[data-theme="toyShop"] .turn-card,
-[data-theme="toyShop"] .display,
-[data-theme="toyShop"] .table-map,
-[data-theme="toyShop"] .scoreboard-panel,
-[data-theme="toyShop"] .history-list {
-  border: 2px solid #111111;
-  box-shadow: var(--shadow);
-}
-
 .brand-button {
   min-height: 54px;
   border: 0;
   padding: 0;
   flex: 0 0 auto;
-}
-
-[data-theme="toyShop"] .panel,
-[data-theme="toyShop"] .entry-pad,
-[data-theme="toyShop"] .scoreboard-panel {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.7), transparent 22%),
-    radial-gradient(circle at 12% 12%, rgba(255, 224, 122, 0.28), transparent 24%),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.24), transparent 36%),
-    var(--surface);
-}
-
-[data-theme="toyShop"] .entry-pad {
-  box-shadow:
-    inset 0 4px 0 rgba(255, 255, 255, 0.62),
-    inset 0 -6px 0 rgba(0, 0, 0, 0.12),
-    var(--shadow);
-}
-
-[data-theme="toyShop"] .turn-card {
-  background:
-    radial-gradient(circle at 88% 16%, #ffd400 0 10%, transparent 10%),
-    var(--primary);
-  text-shadow: 1px 2px 0 rgba(0, 0, 0, 0.22);
-}
-
-[data-theme="toyShop"] .display {
-  border-color: #ffe07a;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 30%),
-    radial-gradient(circle at 14% 16%, rgba(255, 224, 122, 0.14), transparent 24%),
-    var(--display-bg);
-  box-shadow:
-    inset 0 0 0 3px rgba(255, 224, 122, 0.12),
-    var(--shadow);
-}
-
-[data-theme="toyShop"] .person-label,
-[data-theme="toyShop"] .table-score,
-[data-theme="toyShop"] .score-summary-chip,
-[data-theme="toyShop"] .detail-meta span {
-  border: 2px solid #111111;
-  background: #ffffff;
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.16);
-}
-
-[data-theme="toyShop"] .person-icon {
-  filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.18));
-}
-
-[data-theme="toyShop"] .person-icon::before {
-  top: 0;
-  width: 16px;
-  height: 16px;
-  border: 2px solid #111111;
-  border-radius: 4px;
-  background: #ffd400;
-}
-
-[data-theme="toyShop"] .person-icon::after {
-  bottom: 0;
-  width: 28px;
-  height: 18px;
-  border: 2px solid #111111;
-  border-radius: 4px;
-  background:
-    linear-gradient(90deg, #e30022 0 35%, #009a44 35% 68%, #0057ff 68%);
-}
-
-[data-theme="toyShop"] .table-person.active .person-icon::before {
-  background:
-    repeating-linear-gradient(135deg, #ffffff 0 3px, transparent 3px 6px),
-    #ffd400;
-}
-
-[data-theme="toyShop"] .table-person.active .person-icon::after {
-  background:
-    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0 4px, transparent 4px 8px),
-    linear-gradient(90deg, #e30022 0 35%, #009a44 35% 68%, #0057ff 68%);
-}
-
-[data-theme="toyShop"] .history-card:hover {
-  background: rgba(255, 224, 122, 0.2);
-}
-
-[data-theme="toyShop"] .table-person.active .person-label,
-[data-theme="toyShop"] .table-score.active {
-  background: #ffd400;
-  color: #111111;
 }
 
 [data-theme="ti95"] .panel,
@@ -2058,15 +1880,6 @@ input:focus-visible {
     var(--score-paper-bg);
 }
 
-[data-theme="toyShop"] .score-paper {
-  border-width: 2px;
-  background:
-    repeating-linear-gradient(0deg, transparent 0 31px, var(--score-paper-line) 31px 32px, transparent 32px 767px, var(--score-paper-break) 767px 768px),
-    linear-gradient(90deg, transparent 0 20px, rgba(227, 0, 34, 0.18) 20px 23px, transparent 23px),
-    radial-gradient(circle at 92% 10%, rgba(255, 212, 0, 0.22), transparent 22%),
-    var(--score-paper-bg);
-}
-
 [data-theme="ti95"] .score-paper {
   border: 2px solid;
   border-color: #404040 #ffffff #ffffff #404040;
@@ -2207,11 +2020,6 @@ input:focus-visible {
   text-shadow: 1px 1px 0 rgba(36, 31, 28, 0.24);
 }
 
-[data-theme="toyShop"] .score-paper-table .active-score-cell {
-  color: #fff9ea;
-  text-shadow: 1px 1px 0 rgba(36, 32, 52, 0.22);
-}
-
 [data-theme="ti95"] .score-paper-table th {
   background: #0b2f6b;
   color: #ffffff;
@@ -2295,11 +2103,6 @@ input:focus-visible {
   font-family: Georgia, "Times New Roman", serif;
 }
 
-[data-theme="toyShop"] .paper-entry,
-[data-theme="toyShop"] .score-open {
-  font-family: "Trebuchet MS", "Arial Rounded MT Bold", Arial, sans-serif;
-}
-
 [data-theme="ti95"] .paper-entry,
 [data-theme="ti95"] .score-open {
   font-family: Consolas, "Courier New", monospace;
@@ -2336,11 +2139,6 @@ input:focus-visible {
   font-style: italic;
 }
 
-[data-theme="toyShop"] .paper-crossout {
-  color: #333333;
-  font-weight: 950;
-}
-
 [data-theme="ti95"] .paper-crossout {
   padding: 0 3px;
   color: #2f3d2d;
@@ -2357,12 +2155,6 @@ input:focus-visible {
   height: 2px;
   background: rgba(183, 92, 69, 0.72);
   transform: rotate(-7deg);
-}
-
-[data-theme="toyShop"] .paper-crossout::after {
-  height: 3px;
-  background: #e30022;
-  transform: rotate(-4deg);
 }
 
 [data-theme="ti95"] .paper-crossout::after {
@@ -2387,14 +2179,6 @@ input:focus-visible {
   font-style: italic;
   font-weight: 900;
   text-shadow: 1px 1px 0 rgba(240, 207, 96, 0.28);
-}
-
-[data-theme="toyShop"] .paper-turn {
-  color: #111111;
-  font-size: 1rem;
-  font-weight: 950;
-  letter-spacing: 0;
-  text-shadow: 1px 1px 0 #ffd400;
 }
 
 [data-theme="ti95"] .paper-turn {
@@ -2452,17 +2236,6 @@ input:focus-visible {
   text-shadow: 1px 1px 0 rgba(240, 207, 96, 0.2);
 }
 
-[data-theme="toyShop"] .paper-running {
-  min-width: 34px;
-  border: 2px solid #111111;
-  border-radius: 4px;
-  background: #ffffff;
-  color: #111111;
-  font-size: 1rem;
-  text-decoration: none;
-  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.16);
-}
-
 [data-theme="ti95"] .paper-running {
   min-width: 38px;
   padding: 1px 5px;
@@ -2483,10 +2256,6 @@ input:focus-visible {
 [data-theme="royale"] .final-score-grid .paper-running {
   font-family: Georgia, "Times New Roman", serif;
   font-style: italic;
-}
-
-[data-theme="toyShop"] .final-score-grid .paper-running {
-  font-family: "Trebuchet MS", "Arial Rounded MT Bold", Arial, sans-serif;
 }
 
 [data-theme="ti95"] .final-score-grid .paper-running {
@@ -3603,4 +3372,389 @@ input:focus-visible {
   [data-theme="afterlight"] button {
     transition: none;
   }
+}
+
+/* Toy Shop — construction sets and video sleeves */
+[data-theme="toyShop"] {
+  --bg: #132954;
+  --ink: #14243d;
+  --muted: #46526a;
+  --line: #89939c;
+  --surface: #f7efd9;
+  --surface-strong: #fff9e9;
+  --primary: #097053;
+  --primary-strong: #07543f;
+  --accent: #ffbe32;
+  --accent-soft: #ffcb50;
+  --danger: #bd362f;
+  --danger-strong: #932425;
+  --radius: 5px;
+  --shadow: 0 4px 0 #091b36, 0 10px 18px #07173440;
+  --body-wash:
+    repeating-linear-gradient(0deg, #e5f6ff09 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(90deg, #e5f6ff09 0 1px, transparent 1px 32px),
+    linear-gradient(150deg, #205393, #15386e 52%, var(--bg));
+  --settings-bg: #e7dfc9;
+  --settings-label: var(--ink);
+  --entry-pad-bg: #bec6c9;
+  --display-bg: #091f2b;
+  --active-soft: #d6eddf;
+  --winner-bg: #ffda71;
+  --score-paper-bg: #fffbef;
+  --score-header-bg: #e4dfcc;
+  --score-total-bg: #dce9ed;
+  --score-open-bg: #fff2cf;
+  --score-paper-line: #23548a22;
+  --score-paper-break: #c5393055;
+  --table-center-bg: var(--surface);
+  --table-center-border: var(--ink);
+  --toy-blue: #225693;
+  --toy-stripes: linear-gradient(90deg, #dc3b32 25%, #f07b32 25% 50%, #ffc432 50% 75%, #fff2c7 75%);
+  --toy-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+[data-theme="toyShop"] body {
+  background-size: 100% max(100vh, 100%);
+}
+
+[data-theme="toyShop"] :is(.brand-lockup, .topbar) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+
+[data-theme="toyShop"] .brand-lockup {
+  overflow: hidden;
+  padding-bottom: 15px;
+  gap: 15px 12px;
+}
+
+[data-theme="toyShop"] .brand-lockup::before {
+  content: "";
+  grid-column: 1 / -1;
+  aspect-ratio: 520 / 166;
+  width: 100%;
+  background: var(--toy-blue) url("toy-shop.svg") center / cover;
+  box-shadow: 0 2px var(--ink);
+}
+
+[data-theme="toyShop"] .brand-lockup > div {
+  padding-right: 10px;
+}
+
+[data-theme="toyShop"] :is(.brand-title, .screen-title, .section-title, .turn-name, .brand-mark) {
+  font-weight: 950;
+  font-style: italic;
+  letter-spacing: -0.04em;
+  line-height: 1.06;
+}
+
+[data-theme="toyShop"] .brand-title {
+  font-size: clamp(1.65rem, 7.8vw, 3rem);
+  letter-spacing: -0.055em;
+}
+
+[data-theme="toyShop"] .subtitle {
+  font-weight: 600;
+  font-size: 0.88rem;
+  margin-top: 4px;
+  line-height: 1.3;
+}
+
+[data-theme="toyShop"] .topbar {
+  padding: 10px 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-bottom: 5px solid var(--accent);
+}
+
+[data-theme="toyShop"] .brand-mark {
+  width: 52px;
+  height: 52px;
+  font-size: 1.8rem;
+  background: #cf372b;
+  color: #fff8de;
+  text-shadow: 2px 2px var(--ink);
+  box-shadow: inset 0 2px #ffffff47, 2px 2px var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+}
+
+[data-theme="toyShop"] .brand-lockup .brand-mark {
+  margin-left: 13px;
+}
+
+[data-theme="toyShop"] :is(.panel, .settings-row, .game-settings, .history-list, .sticky-actions,
+  .final-title-editor, .edit-score-dialog, .board-dialog, .entry-pad, .mobile-score-summary,
+  .order-item, .history-maintenance, .name-field, .end-game-confirm) {
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+[data-theme="toyShop"] :is(.game-settings, .sticky-actions, .mobile-score-summary, .name-field,
+  .history-maintenance, .end-game-confirm, [data-history-cloud-status]) {
+  background: var(--surface);
+}
+
+[data-theme="toyShop"] :is(.name-field, .history-maintenance, [data-history-cloud-status]) {
+  padding: 10px;
+}
+
+[data-theme="toyShop"] .game-settings .settings-row {
+  box-shadow: none;
+  border: none;
+}
+
+[data-theme="toyShop"] .center-screen > .settings-row {
+  padding: 8px 13px;
+}
+
+[data-theme="toyShop"] :is(.theme-menu label, .layout-menu label, .name-field label, .game-settings summary,
+  .display-label, .turn-card .muted, .history-card-date) {
+  font: bold 0.8rem var(--toy-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+[data-theme="toyShop"] :is(select, .field input, .field textarea) {
+  border-color: var(--ink);
+  box-shadow: inset 1px 2px #14243d22;
+}
+
+[data-theme="toyShop"] :is(button, .board-download):where(:not(.history-card, .cloud-switch,
+  .score-edit-button, .score-summary-chip, .brand-button, .board-thumb, .board-options button)) {
+  border: 2px solid var(--ink);
+  background-color: var(--surface-strong);
+  font-weight: 800;
+  box-shadow: inset 0 2px #ffffff50, inset 0 -4px #14243d24, 0 2px #0a1931;
+}
+
+[data-theme="toyShop"] :is(.center-screen > .actions > button, .count-grid button, .numpad [data-digit]) {
+  font-weight: 900;
+  font-size: 1.22rem;
+}
+
+[data-theme="toyShop"] .center-screen > .actions > button {
+  min-height: 56px;
+  font-style: italic;
+  letter-spacing: -0.02em;
+}
+
+[data-theme="toyShop"] [data-action="start"]::before {
+  content: "";
+  display: inline-block;
+  margin-right: 10px;
+  border-block: 7px solid transparent;
+  border-left: 11px solid currentColor;
+}
+
+[data-theme="toyShop"] :is(.primary, .numpad .enter, .toggle-active, .board-download) {
+  background: var(--primary);
+  color: #fffbed;
+}
+
+[data-theme="toyShop"] :is(.danger, .toggle-active.danger, .numpad [data-action="clear"]) {
+  background: var(--danger);
+  color: white;
+}
+
+[data-theme="toyShop"] :is(.accent, .count-grid button:first-child) {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+[data-theme="toyShop"] :is(.reset-control, .count-grid button:nth-child(2)) {
+  background: var(--toy-blue);
+  color: white;
+}
+
+[data-theme="toyShop"] .count-grid button:last-child {
+  background: var(--primary);
+  color: white;
+}
+
+[data-theme="toyShop"] button:is(:active, .is-pressing):enabled {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 3px #081b3b44;
+}
+
+[data-theme="toyShop"] :is(button, a, select, input, textarea, summary):focus-visible {
+  outline: 3px solid #175bc6;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 5px var(--surface-strong);
+}
+
+[data-theme="toyShop"] .cloud-settings {
+  padding: 7px 13px;
+}
+
+[data-theme="toyShop"] .cloud-switch {
+  padding: 0;
+  box-shadow: none;
+}
+
+[data-theme="toyShop"] .cloud-switch-track {
+  border-radius: 4px;
+  background: #c8c6b9;
+  border: 2px solid var(--ink);
+}
+
+[data-theme="toyShop"] .cloud-switch-track::before {
+  border-radius: 2px;
+}
+
+[data-theme="toyShop"] .cloud-switch[aria-checked="true"] .cloud-switch-track {
+  background: var(--primary);
+  color: white;
+}
+
+/* Score console */
+[data-theme="toyShop"] .turn-card {
+  border: 2px solid var(--ink);
+  background: #17335a;
+  overflow-wrap: anywhere;
+}
+
+[data-theme="toyShop"] .turn-card .muted {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--surface);
+}
+
+[data-theme="toyShop"] .turn-card .muted::after {
+  content: "";
+  width: 64px;
+  height: 11px;
+  margin-left: auto;
+  transform: skew(-25deg);
+  background: var(--toy-stripes);
+}
+
+[data-theme="toyShop"] .display {
+  border: 3px solid var(--ink);
+  background:
+    repeating-linear-gradient(0deg, #9af8d709 0 1px, transparent 1px 4px),
+    var(--display-bg);
+  box-shadow: inset 0 3px 7px #0009, var(--shadow);
+}
+
+[data-theme="toyShop"] .display-label {
+  color: #daefec;
+}
+
+[data-theme="toyShop"] .display-label::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 8px;
+  background: #ff6445;
+  box-shadow: 0 0 6px #ff6240ab;
+}
+
+[data-theme="toyShop"] .display-value {
+  color: #95ffdc;
+  font-family: var(--toy-mono);
+  text-shadow: 0 0 9px #46f2b75c;
+}
+
+[data-theme="toyShop"] .score-summary-chip.active {
+  box-shadow: inset 0 -3px var(--accent);
+}
+
+[data-theme="toyShop"] :is(.order-item.selected, .score-row.active) {
+  border-color: var(--primary);
+  background: var(--active-soft);
+}
+
+[data-theme="toyShop"] :is(.order-item.drag-over, .winner, .final-score-grid .winner-col) {
+  background: var(--winner-bg);
+  border-color: var(--ink);
+}
+
+[data-theme="toyShop"] .table-map {
+  border: 2px solid var(--ink);
+  background:
+    radial-gradient(circle, #215d54 32%, transparent 35%) 0 0 / 20px 20px,
+    radial-gradient(circle, #103e37 34%, transparent 38%) 1px 2px / 20px 20px,
+    radial-gradient(circle, #4a8572 34%, transparent 37%) 0 -1px / 20px 20px,
+    #235e51;
+}
+
+[data-theme="toyShop"] :is(.table-map-center, .person-label, .table-score, .detail-meta span, .rank) {
+  border-radius: 4px;
+}
+
+[data-theme="toyShop"] :is(.person-label, .table-score) {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+}
+
+[data-theme="toyShop"] .table-person.active .person-label,
+[data-theme="toyShop"] .table-score.active {
+  background: var(--accent-soft);
+  box-shadow: 0 2px var(--ink);
+}
+
+[data-theme="toyShop"] .table-person .person-icon::before {
+  border-radius: 3px;
+  background: var(--accent-soft);
+  box-shadow: inset -2px -2px #66320044, 0 0 0 1px var(--ink);
+}
+
+[data-theme="toyShop"] .table-person .person-icon::after {
+  border-radius: 4px 4px 2px 2px;
+  background: #448be2;
+  box-shadow: inset 0 -4px #14367566, 0 0 0 1px var(--ink);
+}
+
+[data-theme="toyShop"] .table-person.active .person-icon::after {
+  background: #f0513e;
+}
+
+[data-theme="toyShop"] :is(.paper-entry, .paper-running, .score-open, .history-card-score) {
+  font-family: var(--toy-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="toyShop"] .paper-running {
+  border-bottom-color: var(--toy-blue);
+  color: var(--ink);
+}
+
+[data-theme="toyShop"] .paper-crossout::after {
+  background: var(--danger);
+}
+
+[data-theme="toyShop"] .score-paper-table .active-score-cell {
+  background: var(--primary);
+  color: white;
+  box-shadow: inset 0 -3px var(--accent);
+}
+
+[data-theme="toyShop"] .final-score-grid .winner-col .current-pill {
+  color: #592e09;
+}
+
+[data-theme="toyShop"] .history-card {
+  border-left: 5px solid var(--toy-blue);
+}
+
+[data-theme="toyShop"] .history-card:is(:hover, :focus-visible) {
+  background: var(--score-open-bg);
+  border-left-color: var(--accent);
+  outline-offset: -3px;
+}
+
+[data-theme="toyShop"] .dialog-backdrop,
+[data-theme="toyShop"] .board-dialog::backdrop {
+  background: #06152aaa;
 }

@@ -11,7 +11,7 @@ const server = createServer(async (req, res) => {
     const name = new URL(req.url, "http://localhost").pathname.slice(1) || "index.html";
     if (!/^[\w.-]+$/.test(name)) return res.writeHead(404).end();
     const data = await fs.readFile(path.join(process.cwd(), "public", name));
-    const types = { ".html": "text/html", ".js": "application/javascript", ".css": "text/css" };
+    const types = { ".html": "text/html", ".js": "application/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
     res.writeHead(200, { "Content-Type": types[path.extname(name)] }).end(data);
   } catch { res.writeHead(404).end(); }
 });
@@ -142,7 +142,7 @@ const fixture = (id, notes = "") => QC.makeGameSnapshot({
   gameStartedAt: now, gameOver: true,
 }, { now, id, title: id, notes });
 const cloudOnly = fixture("from-account", "Recovered from the account");
-const same = fixture("in-both");
+const same = { ...fixture("in-both"), title: "Café night / round 2: A - B" };
 const changed = fixture("different-notes", "Local notes");
 const local = fixture("browser-only");
 const extraLocal = fixture("second-browser-only");
@@ -156,6 +156,15 @@ const cloudGame = id => read("A").archive?.games.find(game => game.id === id);
 try {
   const first = await phone();
   const page = first.page;
+  await page.getByLabel("Theme").selectOption("toyShop");
+  assert.equal(await page.locator("#theme-mode option").filter({ hasText: /toy shop/i }).count(), 1);
+  await page.reload();
+  assert.equal(await page.getByLabel("Theme").inputValue(), "toyShop");
+  await page.evaluate(async () => {
+    const cover = new Image();
+    cover.src = "toy-shop.svg";
+    await cover.decode();
+  });
   await finishGame(page);
   const [guestGame] = await games(page);
   assert.ok(guestGame);
@@ -198,6 +207,9 @@ try {
   await gameButton(page, same.id).click();
   await addBoard(page);
   await waitFor(() => cloudGame(same.id)?.board?.tiles.length === 36);
+  await click(page, "Download PNG");
+  assert.equal(await page.locator("a.board-download[href]").getAttribute("download"), "Café-night-round-2-A-B-board.png");
+  await click(page, "Close");
   assert.equal(cloudGame(changed.id).notes, "Cloud notes");
   await click(page, "Back to History");
   await marker(page, same.id).waitFor();
@@ -216,10 +228,14 @@ try {
   await waitFor(() => cloudGame(scoreSheet.id)?.board?.tiles.length === 36);
   assert.equal(failNextBackup, false);
   await click(page, "Download PNG");
+  const stem = scoreSheet.title.replaceAll(" ", "-");
+  const plain = page.waitForEvent("download");
+  await page.locator("a.board-download[href]").click();
+  assert.equal((await plain).suggestedFilename(), stem + "-board.png");
   await page.getByLabel("Board + game info").check();
   const png = page.waitForEvent("download");
   await page.locator("a.board-download[href]").click();
-  assert.equal((await png).suggestedFilename(), "q-companion-results.png");
+  assert.equal((await png).suggestedFilename(), stem + "-results.png");
   await click(page, "Close");
   await click(page, "Edit Notes");
   await page.locator("#game-notes").fill("Played on the first phone");
