@@ -161,7 +161,7 @@ const QCBoardUI = (() => {
         const blob = await image.encode(image.render(board.tiles));
         if (!commit(board)) return;
         close(true);
-        await image.cache(owner, game.id, "put", {signature: JSON.stringify(board.tiles), blob})
+        await image.cache(owner, game.id, "put", {signature: image.signature(board.tiles), blob})
           .catch(() => alert("Layout saved. The PNG will be recreated when you open the game."));
         refresh();
       } catch {
@@ -244,9 +244,7 @@ const QCBoardUI = (() => {
           const [x, y, c, s] = tile;
           image.drawTile(ctx, x + 1, y + 1, 1, c, s);
           if (marked.has(at(tile))) {
-            ctx.strokeStyle = active.has(at(tile)) ? "#ff4526" : "#ffb432";
-            ctx.lineWidth = 0.105;
-            ctx.strokeRect(x + 1.05, y + 1.05, 0.9, 0.9);
+            image.highlight(ctx, x + 1, y + 1, 1, active.has(at(tile)));
           }
         }
         if (selected) {

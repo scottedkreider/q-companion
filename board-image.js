@@ -36,6 +36,12 @@ const QCBoardImage = (() => {
     ctx.restore();
   }
 
+  function highlight(ctx, x, y, size, active = true) {
+    ctx.strokeStyle = active ? "#ff4526" : "#ffb432";
+    ctx.lineWidth = size * 0.105;
+    ctx.strokeRect(x + size * 0.05, y + size * 0.05, size * 0.9, size * 0.9);
+  }
+
   function dimensions(tiles) {
     return {
       columns: Math.max(...tiles.map(t => t[0])) + 1,
@@ -169,6 +175,10 @@ const QCBoardImage = (() => {
     for (const [x, y, color, shape] of tiles) {
       drawTile(ctx, margin + x * size, (y + 0.5) * size, size, color, shape);
     }
+    const {lines} = QCBoard.inspect(tiles);
+    for (const [x, y] of new Set(lines.flatMap(line => line.cells))) {
+      highlight(ctx, margin + x * size, (y + 0.5) * size, size);
+    }
     if (footer) drawResults(ctx, boardHeight, info);
     return canvas;
   }
@@ -198,14 +208,19 @@ const QCBoardImage = (() => {
     });
   }
 
+  // Refresh older PNGs that predate rule highlights on their next read.
+  function signature(tiles) {
+    return "v2:" + JSON.stringify(tiles);
+  }
+
   async function savedPNG(game, owner) {
-    const signature = JSON.stringify(game.board.tiles);
+    const current = signature(game.board.tiles);
     const saved = await cache(owner, game.id, "get").catch(() => null);
-    if (saved?.signature === signature) return saved.blob;
+    if (saved?.signature === current) return saved.blob;
     const blob = await encode(render(game.board.tiles));
-    await cache(owner, game.id, "put", {signature, blob}).catch(() => {});
+    await cache(owner, game.id, "put", {signature: current, blob}).catch(() => {});
     return blob;
   }
 
-  return {drawTile, dimensions, render, encode, cache, savedPNG};
+  return {drawTile, highlight, dimensions, render, encode, cache, signature, savedPNG};
 })();
