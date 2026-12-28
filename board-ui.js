@@ -568,6 +568,8 @@ const QCBoardUI = (() => {
           <label><input type="checkbox" name="players" checked>Players</label>
           <label><input type="checkbox" name="scores" checked>Final scores</label>
           <label><input type="checkbox" name="winner" ${game.assignsWinner ? "checked" : "disabled"}>Winner</label>
+          <label><input type="checkbox" name="notes" ${game.notes?.trim() ? "" : "disabled"}>Notes</label>
+          ${game.notes?.trim() ? "" : "<small>Use Edit Notes to save a note before including it here.</small>"}
           ${game.assignsWinner ? "" : '<small>No winner assigned for this game.</small>'}
         </fieldset>
         <a class="board-download" download>Download PNG</a>`);

@@ -925,7 +925,7 @@ input:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
+  gap: 5px 14px;
   min-height: auto;
   border-radius: 0;
   padding: 9px 12px;
@@ -936,6 +936,17 @@ input:focus-visible {
 
 .history-card:hover {
   background: rgba(31, 111, 100, 0.06);
+}
+
+.history-note-preview {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 500;
 }
 
 .history-card-main {
@@ -1001,9 +1012,24 @@ input:focus-visible {
   background: var(--surface-strong);
 }
 
+.notes-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notes-heading button {
+  min-height: 42px;
+  padding: 0 12px;
+  font-size: 0.9rem;
+}
+
 .saved-notes p {
   margin: 0;
   line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .detail-meta {

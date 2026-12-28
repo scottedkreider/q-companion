@@ -866,10 +866,13 @@ function renderFinalTitleEditor() {
   `;
 }
 
-function renderSavedNotes(savedGame) {
+function renderSavedNotes(savedGame, editable = false) {
   return `
     <div class="saved-notes">
-      <h3 class="section-title">Notes</h3>
+      <div class="notes-heading">
+        <h3 class="section-title">Notes</h3>
+        ${editable ? '<button class="ghost" data-action="edit-history-notes">Edit Notes</button>' : ""}
+      </div>
       ${savedGame?.notes ? `<p>${escapeHtml(savedGame.notes)}</p>` : '<p class="muted">No notes yet.</p>'}
     </div>
   `;
@@ -940,6 +943,7 @@ function renderHistoryCard(game) {
           <strong>${escapeHtml(game.title)}</strong>
         </span>
         <span class="history-card-score">${escapeHtml(formatInitialScores(finalScores))}</span>
+        ${game.notes ? `<span class="history-note-preview">${escapeHtml(game.notes)}</span>` : ""}
       </button>
       <div class="history-cloud" data-history-cloud="${escapeAttribute(game.id)}" hidden>${QCCloud.gameActions}</div>
     </div>
@@ -970,7 +974,6 @@ function renderHistoryDetail(app) {
           <span>${game.status}</span>
           <span>${game.players.length} players</span>
         </div>
-        ${game.notes ? `<p>${escapeHtml(game.notes)}</p>` : '<p class="muted">No notes yet.</p>'}
         <div class="board-slot"></div>
       </div>
       <div class="panel stack">
@@ -982,7 +985,7 @@ function renderHistoryDetail(app) {
         ${renderArchivedScoreSheet(game)}
       </div>
       <div class="history-maintenance">
-        <button class="subtle-history-action" data-action="edit-history-notes">Edit Notes</button>
+        ${renderSavedNotes(game, true)}
         ${renderHistoryDeleteControls(game)}
       </div>
       <div class="sticky-actions" aria-label="Saved game navigation">
@@ -1463,6 +1466,7 @@ function saveHistoryNotes(event) {
   const notes = String(form.get("notes") || "").trim();
   if (!GAME_ARCHIVE_ADAPTER.upsert({ ...game, notes, updatedAt: new Date().toISOString() })) return;
   setState({ screen: "historyDetail" });
+  document.querySelector(".saved-notes")?.scrollIntoView({block: "center"});
 }
 
 function saveFinalTitle(event) {
