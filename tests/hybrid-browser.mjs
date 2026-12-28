@@ -119,7 +119,13 @@ async function finishGame(page) {
   await page.locator("[data-action='confirm-end-game']").click();
 }
 
-async function addBoard(page) {
+async function seat(page, side, name) {
+  const editor = page.getByRole("dialog", { name: "Player seats" });
+  await editor.locator('[data-side="' + side + '"]').click();
+  await editor.locator(".seat-option").filter({ has: page.getByText(name, {exact:true}) }).click();
+}
+
+async function addBoard(page, seating = false) {
   await click(page, "Add board");
   const sample = await page.evaluate(() => {
     const tiles = [];
@@ -132,6 +138,12 @@ async function addBoard(page) {
     name: "test.png", mimeType: "image/png", buffer: Buffer.from(sample, "base64"),
   });
   await page.getByText("36 tiles", { exact: true }).waitFor();
+  if (seating) {
+    await click(page, "Set seats");
+    await seat(page, 1, "A");
+    await seat(page, 2, "B");
+    await click(page, "Apply seats");
+  }
   await click(page, "Save board");
   await button(page, "Download PNG").waitFor();
 }
@@ -205,8 +217,29 @@ try {
   await click(page, "Game History");
   // An unrelated notes conflict must not require a manual save of this board.
   await gameButton(page, same.id).click();
-  await addBoard(page);
+  await addBoard(page, true);
   await waitFor(() => cloudGame(same.id)?.board?.tiles.length === 36);
+  assert.deepEqual(cloudGame(same.id).board.seats, [null,"p1","p2",null]);
+  await click(page, "View board");
+  await click(page, "Edit seats");
+  await seat(page, 2, "A");
+  await click(page, "Save seats");
+  await waitFor(() => cloudGame(same.id)?.board?.seats?.[1] === "p2");
+  await click(page, "View as B");
+  await page.getByText("B’s view", {exact:true}).waitFor();
+  assert.equal(await button(page,"View as B").getAttribute("data-side"), "2");
+  await page.locator("dialog [data-export]").click();
+  assert.equal(await page.getByLabel("Perspective").inputValue(), "1");
+  const link = page.locator("a.board-download[href]");
+  assert.equal(await link.getAttribute("download"), "Café-night-round-2-A-B-B-board.png");
+  const width = () => page.locator(".board-preview canvas").evaluate(canvas => canvas.width);
+  const plainWidth = await width();
+  await page.getByLabel("Show player positions").check();
+  assert.ok(await width() > plainWidth);
+  await page.getByLabel("Board + game info").check();
+  assert.equal(await link.getAttribute("download"), "Café-night-round-2-A-B-B-results.png");
+  await click(page, "Close");
+  assert.deepEqual(cloudGame(same.id).board.seats, [null,"p2","p1",null]);
   await click(page, "Download PNG");
   assert.equal(await page.locator("a.board-download[href]").getAttribute("download"), "Café-night-round-2-A-B-board.png");
   await click(page, "Close");
@@ -227,6 +260,12 @@ try {
   await addBoard(page);
   await waitFor(() => cloudGame(scoreSheet.id)?.board?.tiles.length === 36);
   assert.equal(failNextBackup, false);
+  await click(page, "View board");
+  await click(page, "Rotate 90°");
+  await page.getByText("90° clockwise", { exact: true }).waitFor();
+  await click(page, "Original view");
+  assert.ok(await button(page, "Original view").isDisabled());
+  await click(page, "Close");
   await click(page, "Download PNG");
   const stem = scoreSheet.title.replaceAll(" ", "-");
   const plain = page.waitForEvent("download");

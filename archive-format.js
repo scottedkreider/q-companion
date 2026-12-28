@@ -24,12 +24,12 @@
         !Array.isArray(g.players) || g.players.length !== g.playerCount ||
         !Array.isArray(g.turnHistory) || g.turnHistory.length > 5000 ||
         typeof g.assignsWinner !== "boolean") fail("Invalid saved game.");
-    if ("board" in g && (g.status !== "finished" || !board.valid(g.board))) fail("Invalid saved board.");
     const ids = new Set();
     for (const p of g.players) {
       if (!obj(p) || !id(p.id) || ids.has(p.id) || !str(p.name, 10000) || !num(p.score)) fail("Invalid player.");
       ids.add(p.id);
     }
+    if ("board" in g && (g.status !== "finished" || !board.valid(g.board, g.players))) fail("Invalid saved board.");
     for (const t of g.turnHistory) {
       if (!obj(t) || (t.id != null && !id(t.id)) || !ids.has(t.playerId) ||
           !str(t.playerName, 10000) || !positive(t.turnNumber) ||

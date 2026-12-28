@@ -77,12 +77,37 @@
     return { errors, lines };
   }
 
-  function valid(board) {
-    if (board?.version !== 1 || Object.keys(board).some(k => !["version", "tiles", "asPlayed"].includes(k)) ||
+  // Seats are player IDs in clockwise order, relative to the original photo.
+  const sides = ["Top", "Right", "Bottom", "Left"];
+
+  function place(seats, side, playerId) {
+    const next = seats.slice();
+    const from = playerId === null ? -1 : seats.indexOf(playerId);
+    if (from !== -1) next[from] = seats[side];
+    next[side] = playerId;
+    return next;
+  }
+
+  function viewFrom(side) {
+    return (2 - side + 4) % 4;
+  }
+
+  function rotatedSeats(seats, turns) {
+    return sides.map((_, i) => seats[(i + 4 - turns) % 4]);
+  }
+
+  function valid(board, players) {
+    if (board?.version !== 1 || Object.keys(board).some(k => !["version", "tiles", "asPlayed", "seats"].includes(k)) ||
         ("asPlayed" in board && board.asPlayed !== true)) return false;
+    if ("seats" in board) {
+      if (!Array.isArray(board.seats) || board.seats.length !== 4) return false;
+      const assigned = board.seats.filter(id => id !== null);
+      if (new Set(assigned).size !== assigned.length ||
+          !assigned.every(id => typeof id === "string" && id && players?.some(p => p.id === id))) return false;
+    }
     const {errors, lines} = inspect(board.tiles);
     return !errors.length && (!lines.length || board.asPlayed === true);
   }
 
-  return { colors, shapes, name, key, normalize, inspect, valid };
+  return { colors, shapes, name, key, normalize, inspect, valid, sides, place, viewFrom, rotatedSeats };
 });

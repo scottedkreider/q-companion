@@ -7,7 +7,7 @@ const QCBoardUI = (() => {
   function attach(container, game, archive, refresh) {
     if (!container || game?.status !== "finished") return;
     const owner = QCAccount.scope();
-    const hasBoard = model.valid(game.board);
+    const hasBoard = model.valid(game.board, game.players);
     container.innerHTML = hasBoard ? `
       <button class="board-thumb" aria-label="View board"><img alt="Final board"></button>
       <div class="button-row">
@@ -38,6 +38,11 @@ const QCBoardUI = (() => {
     document.body.append(dialog);
     const find = selector => dialog.querySelector(selector);
     let worker, timer, photo, draft, original, flags, replacing = false;
+    const playerName = id => game.players.find(p => p.id === id)?.name;
+    const savedSeats = () => game.board?.seats ?? [null, null, null, null];
+    let seats = savedSeats();
+    const changedSeats = () => seats.some((id, i) => id !== savedSeats()[i]);
+    const seatLabel = () => seats.some(Boolean) ? "Edit seats" : "Set seats";
     const undo = [];
 
     function stopScan() {
@@ -47,7 +52,7 @@ const QCBoardUI = (() => {
     }
 
     function close(force = false) {
-      if (!force && draft && (photo || undo.length) && !confirm("Discard these board changes?")) return;
+      if (!force && draft && (photo || undo.length || changedSeats()) && !confirm("Discard these board changes?")) return;
       stopScan();
       photo = null;
       dialog.close();
@@ -83,7 +88,7 @@ const QCBoardUI = (() => {
         </div>
         <input hidden type="file" accept="image/*" capture="environment">
         <input hidden type="file" accept="image/*">
-        <p class="muted">The photo stays on this device. Only the tile layout goes into your history.</p>`);
+        <p class="muted">The photo stays on this device. History saves the tiles and any seats you assign.</p>`);
       find(".board-guide").textContent = message || "Photograph the whole board from above. Leave a little space at the edges and move loose tiles away.";
       for (const [action, selector] of [["camera", "input[capture]"], ["file", "input:not([capture])"]]) {
         const input = find(selector);
@@ -149,12 +154,19 @@ const QCBoardUI = (() => {
       return true;
     }
 
+    function withSeats(board, positions) {
+      const next = {...board};
+      if (positions.some(Boolean)) next.seats = positions;
+      else delete next.seats;
+      return next;
+    }
+
     async function save() {
       const {errors, lines} = model.inspect(draft);
       if (errors.length) return status(errors[0].message);
       if (lines.length && !confirm("The highlighted lines break the usual rules. Save this board exactly as played?")) return;
       if (replacing && !confirm("Replace the previous board with this one?")) return;
-      const board = {version: 1, tiles: draft};
+      const board = withSeats({version: 1, tiles: draft}, seats);
       if (lines.length) board.asPlayed = true;
       const button = find("[data-save]");
       dialog.inert = true;
@@ -188,6 +200,8 @@ const QCBoardUI = (() => {
         </div>
         <div class="board-viewport"><canvas tabindex="0" aria-label="Board. Use arrow keys to move and Enter to edit."></canvas></div>
         <div class="board-hint"><span aria-live="polite"></span><button data-issue>Review</button></div>
+        <button class="ghost" data-seats>${seatLabel()}</button>
+        ${replacing && seats.some(Boolean) ? '<p class="muted">Check that the seats still match this photo.</p>' : ""}
         <div class="button-row">
           <button data-undo>Undo</button>
           <button data-reset>Reset</button>
@@ -284,10 +298,15 @@ const QCBoardUI = (() => {
       find("[data-undo]").onclick = () => restore(undo.pop());
       find("[data-reset]").onclick = () => { undo.length = 0; restore(original); };
       find("[data-save]").onclick = save;
+      find("[data-seats]").onclick = () => editSeats(draft, positions => {
+        seats = positions;
+        find("[data-seats]").textContent = seatLabel();
+      });
       if (find("[data-replace]")) {
         find("[data-replace]").onclick = () => {
-          if (undo.length && !confirm("Discard edits and choose another photo?")) return;
+          if ((undo.length || changedSeats()) && !confirm("Discard edits and choose another photo?")) return;
           undo.length = 0;
+          seats = savedSeats();
           draft = null;
           replacing = true;
           choose();
@@ -379,9 +398,167 @@ const QCBoardUI = (() => {
       picker.showModal();
     }
 
-    function downloadPanel() {
+    // The editor always uses the photo orientation. Viewer rotations are temporary.
+    function table(container, tiles, turns = 0) {
+      container.innerHTML = '<div class="board-viewport"></div>';
+      const canvas = image.render(tiles, null, {}, {turns});
+      canvas.setAttribute("aria-label", "Game board");
+      container.firstChild.append(canvas);
+      return canvas;
+    }
+
+    function showSeats(container, positions, editing, select) {
+      container.classList.toggle("has-seats", editing || positions.some(Boolean));
+      model.sides.forEach((side, i) => {
+        const name = playerName(positions[i]);
+        let button = container.querySelector('[data-side="' + i + '"]');
+        if (!button) {
+          button = document.createElement("button");
+          button.className = "board-seat";
+          button.dataset.side = i;
+          button.append(document.createElement("span"));
+          container.append(button);
+        }
+        button.hidden = !editing && !name;
+        button.classList.toggle("open-seat", !name);
+        button.firstChild.textContent = name || "+";
+        button.title = name || side;
+        button.setAttribute("aria-label", editing ? side + " seat, " + (name || "empty") : "View as " + name);
+        if (!editing) button.setAttribute("aria-pressed", i === 2);
+        button.onclick = () => select(i);
+      });
+    }
+
+    function editSeats(tiles, apply) {
+      let positions = seats;
+      const editor = document.createElement("dialog");
+      editor.className = "board-dialog";
+      editor.setAttribute("aria-label", "Player seats");
+      editor.innerHTML = `
+        <div class="board-title">
+          <h2 class="section-title">Where did everyone sit?</h2>
+          <button class="ghost" data-clear>Clear all</button>
+        </div>
+        <div class="board-table"></div>
+        <p class="muted">Tap a side to choose a player. Leave any side empty. Shown in the original photo orientation.</p>
+        <div class="button-row">
+          <button class="ghost" data-cancel>Cancel</button>
+          <button class="primary" data-done>${draft ? "Apply seats" : "Save seats"}</button>
+        </div>`;
+      const frame = editor.querySelector(".board-table");
+      table(frame, tiles);
+      function update(next) {
+        positions = next;
+        showSeats(frame, positions, true, choosePlayer);
+        editor.querySelector("[data-clear]").disabled = !positions.some(Boolean);
+      }
+      function choosePlayer(side) {
+        const chooser = document.createElement("dialog");
+        chooser.className = "board-dialog board-picker";
+        chooser.setAttribute("aria-label", model.sides[side] + " seat");
+        chooser.innerHTML = `
+          <div class="board-title">
+            <h2 class="section-title">${model.sides[side]} side</h2>
+            <button class="ghost" aria-label="Cancel">×</button>
+          </div>`;
+        chooser.querySelector("button").onclick = () => chooser.close();
+        function option(id, label, detail) {
+          const button = document.createElement("button");
+          button.className = "seat-option";
+          button.innerHTML = "<span></span><small></small>";
+          button.firstChild.textContent = label;
+          button.lastChild.textContent = detail;
+          button.onclick = () => {
+            update(model.place(positions, side, id));
+            chooser.close();
+          };
+          chooser.append(button);
+        }
+        for (const player of game.players) {
+          const from = positions.indexOf(player.id);
+          const hint = from < 0 ? "Available" : from === side ? "Seated here" :
+            (positions[side] ? "Swap with " : "Move from ") + model.sides[from].toLowerCase();
+          option(player.id, player.name, hint);
+        }
+        if (positions[side]) option(null, "Leave empty", "");
+        editor.append(chooser);
+        chooser.onclose = () => chooser.remove();
+        chooser.showModal();
+      }
+      editor.querySelector("[data-clear]").onclick = () => update([null, null, null, null]);
+      editor.querySelector("[data-cancel]").onclick = () => editor.close();
+      editor.querySelector("[data-done]").onclick = () => {
+        editor.close();
+        apply(positions);
+      };
+      update(positions);
+      dialog.append(editor);
+      editor.onclose = () => editor.remove();
+      editor.showModal();
+    }
+
+    function viewBoard(turns = 0) {
+      panel("Final board", `
+        <div class="board-tools">
+          <span data-view-label aria-live="polite"></span>
+          <button class="ghost" data-seats>${seatLabel()}</button>
+        </div>
+        <div class="board-table"></div>
+        <p class="muted board-seat-tip" ${seats.some(Boolean) ? "" : "hidden"}>Tap a name to see the board from that seat.</p>
+        <div class="button-row">
+          <button data-original>Original view</button>
+          <button data-rotate>Rotate 90°</button>
+          <button data-zoom>Zoom in</button>
+        </div>
+        <div class="button-row">
+          <button class="ghost" data-edit>Edit board</button>
+          <button class="primary" data-export>Download PNG</button>
+        </div>`);
+      const frame = find(".board-table");
+      const tip = find(".board-seat-tip");
+      let perspective;
+      function orient(next, fromSeat = false) {
+        turns = next;
+        perspective = turns || fromSeat ? String(turns) : "original";
+        const visible = model.rotatedSeats(seats, turns);
+        const name = playerName(visible[2]);
+        find("[data-view-label]").textContent = name ? name + "’s view" : turns ? turns * 90 + "° clockwise" : "Original view";
+        find("[data-original]").disabled = perspective === "original";
+        const canvas = table(frame, game.board.tiles, turns);
+        showSeats(frame, visible, false, side => orient((turns + model.viewFrom(side)) % 4, true));
+        tip.hidden = !seats.some(Boolean);
+        find("[data-zoom]").textContent = "Zoom in";
+        find("[data-zoom]").onclick = event => {
+          const zoom = canvas.classList.toggle("board-large");
+          tip.hidden = zoom || !seats.some(Boolean);
+          event.target.textContent = zoom ? "Fit" : "Zoom in";
+        };
+      }
+      orient(turns);
+      find("[data-original]").onclick = () => orient(0);
+      find("[data-rotate]").onclick = () => orient((turns + 1) % 4);
+      find("[data-seats]").onclick = () => editSeats(game.board.tiles, positions => {
+        if (positions.every((id, i) => id === seats[i])) return;
+        const board = withSeats(game.board, positions);
+        if (!commit(board)) return;
+        game = {...game, board};
+        seats = positions;
+        refresh();
+        viewBoard(turns);
+      });
+      find("[data-edit]").onclick = () => startEdit(game.board.tiles);
+      find("[data-export]").onclick = () => downloadPanel(perspective);
+    }
+
+    function downloadPanel(initialView = "original") {
       panel("Download PNG", `
         <div class="board-preview"></div>
+        <label class="board-perspective">Perspective
+          <select name="perspective"><option value="original">Original view</option></select>
+        </label>
+        <div class="board-form" ${seats.some(Boolean) ? "" : "hidden"}>
+          <label class="board-positions"><input type="checkbox" name="positions">Show player positions</label>
+        </div>
         <div class="board-form">
           <label><input type="radio" name="format" value="plain" checked>Board only</label>
           <label><input type="radio" name="format" value="info">Board + game info</label>
@@ -395,29 +572,42 @@ const QCBoardUI = (() => {
         </fieldset>
         <a class="board-download" download>Download PNG</a>`);
       const link = find("a");
-      const title = game.title.normalize().match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu)?.join("-")
-        || `Game-${game.id}`;
+      const slug = value => value.normalize().match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu)?.join("-");
+      const title = slug(game.title) || `Game-${game.id}`;
+      const perspective = find("select");
+      for (const [side, id] of seats.entries()) {
+        const turns = model.viewFrom(side);
+        if (!turns && !id) continue;
+        const label = id ? playerName(id) + " · " + model.sides[side] : turns * 90 + "° clockwise";
+        perspective.add(new Option(label, String(turns)));
+      }
+      perspective.value = initialView;
       const fields = find("fieldset");
       let url;
       function preview() {
-        fields.hidden = find("input:checked").value === "plain";
+        fields.hidden = find("input[name=format]:checked").value === "plain";
         const options = {};
         if (!fields.hidden) {
           for (const input of fields.querySelectorAll(":checked")) options[input.name] = true;
         }
         const info = Object.keys(options).length > 0;
-        const canvas = image.render(game.board.tiles, game, options);
+        const original = perspective.value === "original";
+        const turns = original ? 0 : Number(perspective.value);
+        const positions = find("[name=positions]").checked;
+        const viewer = playerName(model.rotatedSeats(seats, turns)[2]);
+        const suffix = original ? "" : "-" + (viewer && slug(viewer) || turns * 90 + "deg");
+        const canvas = image.render(game.board.tiles, game, options, {turns, positions});
         const holder = find(".board-preview");
         holder.replaceChildren(canvas);
         link.removeAttribute("href");
         link.textContent = "Preparing PNG…";
-        const ready = info ? image.encode(canvas) : image.savedPNG(game, owner);
+        const ready = info || turns || positions ? image.encode(canvas) : image.savedPNG(game, owner);
         ready.then(blob => {
           if (!canvas.isConnected) return;
           URL.revokeObjectURL(url);
           url = URL.createObjectURL(blob);
           link.href = url;
-          link.download = `${title}-${info ? "results" : "board"}.png`;
+          link.download = `${title}${suffix}-${info ? "results" : "board"}.png`;
           link.textContent = "Download PNG";
         }).catch(() => status("Couldn’t create the PNG. Please try again."));
       }
@@ -429,23 +619,7 @@ const QCBoardUI = (() => {
     if (mode === "photo") choose();
     if (mode === "edit") startEdit(game.board.tiles);
     if (mode === "export") downloadPanel();
-    if (mode === "view") {
-      panel("Final board", `
-        <div class="board-viewport"></div>
-        <div class="button-row">
-          <button data-zoom>Zoom in</button>
-          <button data-edit>Edit board</button>
-          <button class="primary" data-export>Download PNG</button>
-        </div>`);
-      const canvas = image.render(game.board.tiles);
-      find(".board-viewport").append(canvas);
-      find("[data-zoom]").onclick = event => {
-        const zoom = canvas.classList.toggle("board-large");
-        event.target.textContent = zoom ? "Fit" : "Zoom in";
-      };
-      find("[data-edit]").onclick = () => startEdit(game.board.tiles);
-      find("[data-export]").onclick = downloadPanel;
-    }
+    if (mode === "view") viewBoard();
   }
   return {attach};
 })();

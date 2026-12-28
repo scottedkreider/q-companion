@@ -159,26 +159,59 @@ const QCBoardImage = (() => {
     ctx.restore();
   }
 
-  function render(tiles, game, fields = {}) {
+  function drawSeats(ctx, boardHeight, scale, seats, players) {
+    const w = ctx.canvas.width / scale, h = boardHeight / scale;
+    const centers = [[w / 2, 34], [w - 89, h / 2], [w / 2, h - 34], [89, h / 2]];
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.font = 'bold 26px Arial, sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    seats.forEach((id, side) => {
+      const player = players.find(p => p.id === id);
+      if (!player) return;
+      const [x, y] = centers[side];
+      const width = Math.min(146, Math.max(86, ctx.measureText(player.name).width + 28));
+      ctx.fillStyle = side === 2 ? "#0b674e" : "#182941";
+      ctx.beginPath();
+      ctx.roundRect(x - width / 2, y - 23, width, 46, 23);
+      ctx.fill();
+      ctx.fillStyle = "#fffdf7";
+      ctx.fillText(player.name, x, y, width - 20);
+    });
+    ctx.restore();
+  }
+
+  function render(tiles, game, fields = {}, {turns = 0, positions = false} = {}) {
     const canvas = document.createElement("canvas");
     const {columns, rows} = dimensions(tiles);
     const info = game ? details(game, fields) : null;
     const footer = info ? info.header + info.standings : 0;
     const size = Math.min(240, Math.floor(2400 / (Math.max(columns, rows) + 1)));
-    canvas.width = Math.max(footer ? 1400 : 0, (columns + 1) * size);
-    const boardHeight = (rows + 1) * size;
+    const seats = positions && game?.board?.seats;
+    const scale = Math.max(1, Math.max(columns, rows) * size / 1000);
+    const width = ((turns % 2 ? rows : columns) + 1) * size;
+    const height = ((turns % 2 ? columns : rows) + 1) * size;
+    canvas.width = Math.max(footer ? 1400 : 0, width + (seats ? Math.ceil(356 * scale) : 0));
+    const boardHeight = height + (seats ? Math.ceil(136 * scale) : 0);
     canvas.height = boardHeight + Math.ceil(footer * canvas.width / 1000);
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#f8f6f0";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const margin = (canvas.width - columns * size) / 2;
+    // Rotate only the playing surface. Labels and results stay upright.
+    ctx.save();
+    ctx.translate(canvas.width / 2, boardHeight / 2);
+    ctx.rotate(turns * Math.PI / 2);
+    ctx.translate(-columns * size / 2, -rows * size / 2);
     for (const [x, y, color, shape] of tiles) {
-      drawTile(ctx, margin + x * size, (y + 0.5) * size, size, color, shape);
+      drawTile(ctx, x * size, y * size, size, color, shape);
     }
     const {lines} = QCBoard.inspect(tiles);
     for (const [x, y] of new Set(lines.flatMap(line => line.cells))) {
-      highlight(ctx, margin + x * size, (y + 0.5) * size, size);
+      highlight(ctx, x * size, y * size, size);
     }
+    ctx.restore();
+    if (seats) drawSeats(ctx, boardHeight, scale, QCBoard.rotatedSeats(seats, turns), game.players);
     if (footer) drawResults(ctx, boardHeight, info);
     return canvas;
   }

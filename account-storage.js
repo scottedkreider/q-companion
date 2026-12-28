@@ -35,7 +35,7 @@
     const previous = read(owner);
     const data = { ...previous, games, savedAt: new Date().toISOString() };
     if (owner && pendingBoards === undefined) {
-      // Keep the pre-edit layout until the server acknowledges the change.
+      // Track the full board, including seat-only edits, until acknowledged.
       // This metadata is local to the account and never enters the game archive.
       const before = new Map(previous.games.map(game => [game.id, game.board]));
       const pending = new Map(previous.pendingBoards);
@@ -43,7 +43,7 @@
       for (const id of pending.keys()) if (!current.has(id)) pending.delete(id);
       for (const game of games) {
         const old = before.get(game.id);
-        if (!pending.has(game.id) && JSON.stringify(old?.tiles) !== JSON.stringify(game.board?.tiles)) {
+        if (!pending.has(game.id) && JSON.stringify(old) !== JSON.stringify(game.board)) {
           pending.set(game.id, old ?? null);
         }
       }

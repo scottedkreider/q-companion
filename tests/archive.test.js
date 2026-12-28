@@ -2,10 +2,37 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const A = require("../archive-format.js");
 const QC = require("../core.js");
+const Board = require("../board.js");
 const now = "2026-05-03T12:00:00.000Z";
 const state = { ...QC.createInitialState(), playerCount: 2, players: QC.makeDefaultPlayers(2, ["A","B"]), gameStartedAt: now, gameOver: true };
 const game = QC.makeGameSnapshot(state, { now, title: "Test", notes: "Example" });
 const archive = games => ({ schemaVersion: 1, games });
+test("a seat can be moved, swapped or cleared without changing the saved arrangement", () => {
+  const seats = [null, "p1", "p2", null];
+  assert.deepEqual(Board.place(seats, 0, "p1"), ["p1", null, "p2", null]);
+  assert.deepEqual(Board.place(seats, 2, "p1"), [null, "p2", "p1", null]);
+  assert.deepEqual(Board.place(seats, 1, null), [null, null, "p2", null]);
+  assert.deepEqual(seats, [null, "p1", "p2", null]);
+});
+test("every perspective puts the selected seat at the bottom without mirroring", () => {
+  const seats = ["top", "right", "bottom", "left"];
+  seats.forEach((id, side) => {
+    const turns = Board.viewFrom(side);
+    const rotated = Board.rotatedSeats(seats, turns);
+    assert.equal(rotated[2], id);
+    assert.equal(rotated[3], seats[(side + 1) % 4]);
+    assert.deepEqual(Board.rotatedSeats(rotated, (4 - turns) % 4), seats);
+  });
+});
+test("only four optional, distinct seats from this game survive archive validation", () => {
+  const saved = seats => archive([{...game, board:{version:1, tiles:[[0,0,0,0]], seats}}]);
+  const valid = saved(["p1", null, null, "p2"]);
+  assert.deepEqual(A.parse(A.encode(valid)), valid);
+  for (const seats of [null, {}, ["p1"], ["p1", "p1", null, null], ["p3", null, null, null],
+    [1, null, null, null], [null, null, null, null, null]]) {
+    assert.throws(() => A.validate(saved(seats)), /Invalid saved board/);
+  }
+});
 test("existing archive round trips, including a real scored turn", () => {
   const started = { ...state, gameOver: false, inputValue: "5" };
   const scored = QC.submitTurn(started, now);
