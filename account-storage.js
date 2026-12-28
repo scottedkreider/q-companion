@@ -31,8 +31,25 @@
     return data;
   }
 
-  function saveGames(games, owner = scope, backupRevision) {
-    const data = { ...read(owner), games, savedAt: new Date().toISOString() };
+  function saveGames(games, owner = scope, backupRevision, pendingBoards) {
+    const previous = read(owner);
+    const data = { ...previous, games, savedAt: new Date().toISOString() };
+    if (owner && pendingBoards === undefined) {
+      // Keep the pre-edit layout until the server acknowledges the change.
+      // This metadata is local to the account and never enters the game archive.
+      const before = new Map(previous.games.map(game => [game.id, game.board]));
+      const pending = new Map(previous.pendingBoards);
+      const current = new Set(games.map(game => game.id));
+      for (const id of pending.keys()) if (!current.has(id)) pending.delete(id);
+      for (const game of games) {
+        const old = before.get(game.id);
+        if (!pending.has(game.id) && JSON.stringify(old?.tiles) !== JSON.stringify(game.board?.tiles)) {
+          pending.set(game.id, old ?? null);
+        }
+      }
+      pendingBoards = [...pending];
+    }
+    if (pendingBoards !== undefined) data.pendingBoards = pendingBoards;
     if (backupRevision !== undefined) data.backupRevision = backupRevision;
     storage().setItem(key(ARCHIVE, owner), JSON.stringify(data));
   }

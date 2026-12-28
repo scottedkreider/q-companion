@@ -4,8 +4,9 @@
   const storage = root.QCAccount;
   const format = root.QCArchive;
   const emptyArchive = { schemaVersion: 1, games: [] };
-  let identity, user, backup, timer;
+  let identity, user, backup, timer, loadTimer;
   let backedUpGames = new Map(), session = 0;
+  let flushAfterChange = false, retryDelay = 1000;
   let checking = false, loading = false, busy = false, signingOut = false, note = "";
   let onScope, onChange;
   const notify = () => onChange();
@@ -39,49 +40,100 @@
   function resetCloud() {
     session++;
     clearTimeout(timer);
+    clearTimeout(loadTimer);
+    flushAfterChange = false;
+    retryDelay = 1000;
     backup = undefined;
     backedUpGames.clear();
     note = "";
     identity.clearToken();
   }
 
-  function schedule() {
+  function schedule(delay = 350) {
     clearTimeout(timer);
-    if (owner() && backup?.enabled && navigator.onLine) timer = setTimeout(flush, 350);
+    if (!owner() || !backup?.enabled || !navigator.onLine) return;
+    if (busy || loading) {
+      flushAfterChange = true;
+      return;
+    }
+    timer = setTimeout(flush, delay);
   }
 
-  function acceptBackup(account, saved, { recover = false, acknowledged = false } = {}) {
+  const transient = error => !error.status || error.status >= 500 || error.status === 429;
+
+  const sameBoard = (a, b) => format.canonical(a ?? null) === format.canonical(b ?? null);
+
+  function withBoard(game, source) {
+    const next = { ...game, updatedAt: source.updatedAt };
+    if (source.board) next.board = source.board;
+    else delete next.board;
+    return next;
+  }
+
+  function acceptBackup(account, saved, { recover = false, acknowledged = false, sent = new Set() } = {}) {
     const remote = saved.archive ? format.validate(saved.archive) : emptyArchive;
     const fingerprints = new Map(remote.games.map(game => [game.id, format.canonical(game)]));
     const local = storage.read(account);
     const merged = recover && remote.games.length
       ? format.merge({ schemaVersion: 1, games: local.games }, remote)
       : { archive: { schemaVersion: 1, games: local.games }, added: 0 };
-    const games = merged.archive.games;
+    const pending = new Map(local.pendingBoards);
+    const cloud = new Map(remote.games.map(game => [game.id, game]));
+    let refreshed = false;
+    const games = merged.archive.games.map(game => {
+      const other = cloud.get(game.id);
+      if (!other) return game;
+      if (sameBoard(game.board, other.board)) {
+        pending.delete(game.id);
+      } else if (sent.has(game.id)) {
+        // Another edit was saved locally while this upload was in flight.
+        pending.set(game.id, other.board ?? null);
+      } else if (recover && !pending.has(game.id) && local.backupRevision !== saved.revision) {
+        // A second device may already have the score sheet without its board.
+        if (game.board && !local.pendingBoards) {
+          pending.set(game.id, null);
+          return game;
+        }
+        refreshed = true;
+        return withBoard(game, other);
+      }
+      return game;
+    });
     const matched = fingerprints.size === games.reduce((count, game) =>
       count + Number(fingerprints.get(game.id) === format.canonical(game)), 0);
     const revision = matched || acknowledged ? saved.revision : undefined;
-    if (merged.added || (games.length && revision !== undefined && local.backupRevision !== revision)) {
-      storage.saveGames(games, account, revision);
+    if (merged.added || refreshed || JSON.stringify(local.pendingBoards) !== JSON.stringify([...pending]) ||
+        (games.length && revision !== undefined && local.backupRevision !== revision)) {
+      storage.saveGames(games, account, revision, [...pending]);
     }
     backup = saved;
     backedUpGames = fingerprints;
-    if (merged.added) root.dispatchEvent(new Event("qc-archive-refresh"));
+    if (merged.added || refreshed) root.dispatchEvent(new Event("qc-archive-refresh"));
   }
 
   async function load(account) {
     const started = session;
+    clearTimeout(loadTimer);
     loading = true;
     notify();
     try {
       acceptBackup(account, await request(account), { recover: true });
+      retryDelay = 1000;
       note = "";
     } catch (error) {
-      if (started === session && owner() === account) note = error.message;
+      if (started === session && owner() === account) {
+        note = error.message;
+        if (transient(error)) {
+          retryDelay = Math.min(retryDelay * 2, 60000);
+          loadTimer = setTimeout(() => {
+            if (owner() === account && navigator.onLine && !loading && !busy) void load(account);
+          }, retryDelay);
+        }
+      }
     } finally {
       loading = false;
       notify();
-      schedule();
+      if (!note) schedule();
     }
   }
 
@@ -115,7 +167,7 @@
     }
   }
 
-  async function change(action) {
+  async function change(action, automatic = false) {
     const account = owner();
     if (!account || busy || loading || signingOut) return;
     const started = session;
@@ -123,22 +175,37 @@
     notify();
     try {
       const result = await action(account);
-      if (started === session && owner() === account) note = "";
+      if (started === session && owner() === account) {
+        note = "";
+        retryDelay = 1000;
+      }
       return result;
     } catch (error) {
       if (started === session && owner() === account) {
         if (error.status === 409) await load(account);
+        if (automatic && transient(error)) {
+          flushAfterChange = true;
+          retryDelay = Math.min(retryDelay * 2, 60000);
+        }
         if (started === session && owner() === account) note = error.message;
       }
       return undefined;
     } finally {
       busy = false;
+      if (flushAfterChange) {
+        flushAfterChange = false;
+        schedule(retryDelay > 1000 ? retryDelay : 0);
+      }
       notify();
     }
   }
 
   async function flush() {
     if (!backup?.enabled || !navigator.onLine) return;
+    if (busy || loading) {
+      flushAfterChange = true;
+      return;
+    }
     const saved = await change(async account => {
       const local = storage.read(account);
       if (!local.games.length) return false;
@@ -150,13 +217,28 @@
       const archive = reconciled
         ? format.merge(localArchive, remote).archive
         : format.merge(remote, localArchive).archive;
+      const pending = new Map(local.pendingBoards);
+      const sent = new Set();
+      if (pending.size) {
+        const byId = new Map(local.games.map(game => [game.id, game]));
+        // A change elsewhere in the archive must not block a board addition.
+        // Keep the cloud game's other fields when revisions differ.
+        archive.games = archive.games.map(game => {
+          if (!pending.has(game.id)) return game;
+          const current = byId.get(game.id);
+          if (!current || (!reconciled && !sameBoard(game.board, pending.get(game.id)) &&
+              !sameBoard(game.board, current.board))) return game;
+          sent.add(game.id);
+          return withBoard(game, current);
+        });
+      }
       if (archive.games.length === backedUpGames.size &&
           archive.games.every(game => backedUpGames.get(game.id) === format.canonical(game))) return false;
 
       const result = await request(account, "PUT", { archive, revision: backup.revision });
-      acceptBackup(account, { ...result, archive }, { acknowledged: reconciled });
+      acceptBackup(account, { ...result, archive }, { acknowledged: reconciled, sent });
       return true;
-    });
+    }, true);
     if (saved) schedule();
   }
 
@@ -189,6 +271,11 @@
       const saved = backedUpGames.get(game.id);
       if (saved === undefined) return "local";
       return saved === format.canonical(game) ? "saved" : "changed";
+    },
+    boardQueued(id, previous) {
+      if (!owner() || !backup?.enabled || previous === undefined) return false;
+      const remote = backup.archive?.games.find(game => game.id === id);
+      return !remote || sameBoard(remote.board, previous);
     },
     async signIn() {
       storage.setGuestMode(false);

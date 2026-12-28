@@ -144,7 +144,9 @@ const QCBoardUI = (() => {
       const next = {...latest, updatedAt: new Date().toISOString()};
       if (board) next.board = board;
       else delete next.board;
-      return !!archive.upsert(next);
+      if (!archive.upsert(next)) return false;
+      QCBackup.schedule(0);
+      return true;
     }
 
     async function save() {

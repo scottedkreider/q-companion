@@ -20,6 +20,7 @@
     </details>`;
   const gameActions = `
     <span class="history-cloud-icon" role="img" aria-label="Saved to your account" title="Saved to your account" data-cloud-saved hidden><span class="history-cloud-glyph" aria-hidden="true"></span></span>
+    <span class="history-cloud-icon" role="status" aria-label="Board queued for backup" title="Board queued for backup" data-board-queued hidden>…</span>
     <button type="button" class="history-cloud-action" data-cloud-save-game hidden><span class="history-cloud-glyph" aria-hidden="true"></span><span class="history-cloud-plus" aria-hidden="true">+</span></button>`;
 
   function refresh() {
@@ -77,20 +78,26 @@
       }
     };
 
-    let games = new Map();
+    let games = new Map(), pending = new Map();
     if (state.ready) {
-      try { games = new Map(storage.read().games.map(game => [game.id, game])); }
+      try {
+        const local = storage.read();
+        games = new Map(local.games.map(game => [game.id, game]));
+        pending = new Map(local.pendingBoards);
+      }
       catch { /* The local history remains untouched. */ }
     }
     history.querySelectorAll("[data-history-cloud]").forEach(row => {
       const game = games.get(row.dataset.historyCloud);
       const status = game ? backup.gameState(game) : "unknown";
       const marker = row.querySelector("[data-cloud-saved]");
+      const queued = row.querySelector("[data-board-queued]");
       const save = row.querySelector("[data-cloud-save-game]");
       const wasFocused = document.activeElement === save;
       marker.hidden = status !== "saved";
-      save.hidden = status !== "local" && status !== "changed";
-      row.hidden = marker.hidden && save.hidden;
+      queued.hidden = !game || !backup.boardQueued(game.id, pending.get(game.id));
+      save.hidden = !queued.hidden || (status !== "local" && status !== "changed");
+      row.hidden = marker.hidden && queued.hidden && save.hidden;
       if (wasFocused && save.hidden) row.parentElement.querySelector("[data-history-id]")?.focus();
       if (save.hidden) return;
       const label = status === "changed" ? "Save these changes to your account" : "Save to your account";

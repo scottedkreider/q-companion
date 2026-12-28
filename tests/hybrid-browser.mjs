@@ -25,6 +25,7 @@ const rows = new Map();
 const empty = { enabled: false, archive: null, revision: 0, backedUpAt: null };
 let uploads = 0;
 let failNextSave = false;
+let failNextBackup = false;
 const read = id => rows.get(id) ?? empty;
 const write = (id, patch) => {
   const current = { ...read(id), ...patch };
@@ -70,6 +71,10 @@ async function phone() {
   }));
   await context.route("**/api/backup**", async route => {
     const req = route.request();
+    if (req.method() === "PUT" && failNextBackup) {
+      failNextBackup = false;
+      return route.fulfill({ status: 503, json: { error: "Temporary outage." } });
+    }
     if (req.method() === "POST" && failNextSave) {
       failNextSave = false;
       return route.fulfill({ status: 503, json: { error: "Try again later." } });
@@ -112,6 +117,23 @@ async function finishGame(page) {
   await page.locator("[data-action='enter']").click();
   await page.locator("[data-action='arm-end-game']").click();
   await page.locator("[data-action='confirm-end-game']").click();
+}
+
+async function addBoard(page) {
+  await click(page, "Add board");
+  const sample = await page.evaluate(() => {
+    const tiles = [];
+    for (let x = 0; x < 6; x++) {
+      for (let y = 0; y < 6; y++) tiles.push([x, y, x, y]);
+    }
+    return QCBoardImage.render(tiles).toDataURL().split(",")[1];
+  });
+  await page.locator(".board-dialog input[type=file]:not([capture])").setInputFiles({
+    name: "test.png", mimeType: "image/png", buffer: Buffer.from(sample, "base64"),
+  });
+  await page.getByText("36 tiles", { exact: true }).waitFor();
+  await click(page, "Save board");
+  await button(page, "Download PNG").waitFor();
 }
 
 const now = "2026-05-03T12:00:00.000Z";
@@ -172,6 +194,13 @@ try {
   await waitFor(() => cloudGame(extraLocal.id));
   assert.equal(cloudGame(changed.id).notes, "Cloud notes");
   await click(page, "Game History");
+  // An unrelated notes conflict must not require a manual save of this board.
+  await gameButton(page, same.id).click();
+  await addBoard(page);
+  await waitFor(() => cloudGame(same.id)?.board?.tiles.length === 36);
+  assert.equal(cloudGame(changed.id).notes, "Cloud notes");
+  await click(page, "Back to History");
+  await marker(page, same.id).waitFor();
   await row(page, changed.id).getByRole("button", { name: "Save these changes to your account" }).click();
   await marker(page, changed.id).waitFor();
   assert.equal(cloudGame(changed.id).notes, "Local notes");
@@ -180,19 +209,12 @@ try {
   await menu(page);
   await page.getByLabel("Theme").selectOption("afterlight");
   await finishGame(page);
-  await click(page, "Add board");
-  const sample = await page.evaluate(() => {
-    const tiles = [];
-    for (let x = 0; x < 6; x++) {
-      for (let y = 0; y < 6; y++) tiles.push([x, y, x, y]);
-    }
-    return QCBoardImage.render(tiles).toDataURL().split(",")[1];
-  });
-  await page.locator(".board-dialog input[type=file]:not([capture])").setInputFiles({
-    name: "test.png", mimeType: "image/png", buffer: Buffer.from(sample, "base64"),
-  });
-  await page.getByText("36 tiles", { exact: true }).waitFor();
-  await click(page, "Save board");
+  const [scoreSheet] = await games(page);
+  await waitFor(() => cloudGame(scoreSheet.id));
+  failNextBackup = true;
+  await addBoard(page);
+  await waitFor(() => cloudGame(scoreSheet.id)?.board?.tiles.length === 36);
+  assert.equal(failNextBackup, false);
   await click(page, "Download PNG");
   await page.getByLabel("Board + game info").check();
   const png = page.waitForEvent("download");
@@ -211,9 +233,12 @@ try {
 
   const replacement = await phone();
   const other = replacement.page;
+  await other.evaluate(game => QCAccount.saveGames([game], "A"), same);
   await signIn(other);
   await click(other, "Game History");
   await marker(other, accountGame.id).waitFor();
+  await marker(other, same.id).waitFor();
+  assert.deepEqual((await games(other)).find(game => game.id === same.id).board, cloudGame(same.id).board);
   const restored = (await games(other)).find(item => item.id === accountGame.id);
   assert.equal(restored.board.tiles.length, 36);
   assert.deepEqual(restored.board.tiles, accountGame.board.tiles);
