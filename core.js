@@ -257,6 +257,7 @@
       updatedAt: now,
       status: gameState.gameOver ? "finished" : "in progress",
       photoStatus: "placeholder",
+      ...(existingGame?.board ? { board: existingGame.board } : {}),
       playerCount: gameState.playerCount,
       players: gameState.players.map((player) => ({ ...player })),
       turnHistory: gameState.turnHistory.map((turn) => ({ ...turn })),

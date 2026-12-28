@@ -782,6 +782,7 @@ function renderResults(app) {
     <section class="screen results-screen">
       ${renderHeader("Game Complete", "Review the score sheet, final scores, and game notes.")}
       ${renderFinalTitleEditor()}
+      <div class="board-slot"></div>
       <div class="panel stack">
         <h2 class="section-title">Final Score Sheet</h2>
         ${renderScoreSheet()}
@@ -808,6 +809,7 @@ function renderResults(app) {
     ${renderScoreEditDialog()}
   `;
 
+  QCBoardUI.attach(app.querySelector(".board-slot"), savedGame, GAME_ARCHIVE_ADAPTER, render);
   bind("[data-action='save-game']", "click", () => {
     if (saveCompletedGame()) render();
   });
@@ -881,11 +883,6 @@ function renderRecordGame(app) {
         <div class="field">
           <label for="game-notes">Notes</label>
           <textarea id="game-notes" name="notes" rows="5" placeholder="Who played, where it happened, weird table moments, anything worth remembering.">${escapeHtml(existingGame?.notes || "")}</textarea>
-        </div>
-        <div class="photo-drop">
-          <strong>Photo</strong>
-          <p class="muted">Photo upload placeholder. Kept out for now to avoid local storage bloat.</p>
-          <button type="button" disabled>Add Photo Later</button>
         </div>
         <div class="button-row">
           <button class="primary" type="submit">Save Notes</button>
@@ -973,10 +970,7 @@ function renderHistoryDetail(app) {
           <span>${game.players.length} players</span>
         </div>
         ${game.notes ? `<p>${escapeHtml(game.notes)}</p>` : '<p class="muted">No notes yet.</p>'}
-        <div class="photo-drop compact">
-          <strong>Photo</strong>
-          <p class="muted">No photo attached. Upload is reserved for a later storage pass.</p>
-        </div>
+        <div class="board-slot"></div>
       </div>
       <div class="panel stack">
         <h2 class="section-title">Final Scores</h2>
@@ -999,6 +993,7 @@ function renderHistoryDetail(app) {
 
   bind("[data-action='history']", "click", () => setState({ screen: "history", historySelectedId: null }));
   bind("[data-action='return-to-game']", "click", () => setState({ screen: getHistoryBackScreen(), historySelectedId: null, deleteHistoryArmedId: null }));
+  QCBoardUI.attach(app.querySelector(".board-slot"), game, GAME_ARCHIVE_ADAPTER, render);
   bind("[data-action='edit-history-notes']", "click", () => setState({ screen: "editHistoryNotes", historySelectedId: game.id, deleteHistoryArmedId: null }));
   bind("[data-action='arm-delete-history']", "click", () => setState({ deleteHistoryArmedId: game.id }));
   bind("[data-action='cancel-delete-history']", "click", () => setState({ deleteHistoryArmedId: null }));
@@ -1115,6 +1110,7 @@ async function deleteHistoryGame(gameId, button) {
     button.disabled = false;
     return;
   }
+  QCBoardImage.cache(owner, gameId, "delete").catch(() => {});
   const recordedGameId = state.recordedGameId === gameId ? null : state.recordedGameId;
   if (state.historySelectedId === gameId) {
     setState({

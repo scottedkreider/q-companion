@@ -53,3 +53,24 @@ test("archive API checks auth, validates input, and uses injected store", async 
   assert.equal((await handle(req("",{method:"DELETE"}))).status,405);
   assert.equal((await handle(req())).headers.get("cache-control"),"no-store, private");
 });
+
+test("saved board survives notes, snapshots and archive round trips", () => {
+  const board = { version: 1, tiles: [[0,0,0,1], [1,0,1,1], [1,1,1,3]] };
+  const existingGame = { ...game, board };
+  const updated = QC.makeGameSnapshot(state, { existingGame, now, title: "Test", notes: "Edited" });
+  assert.deepEqual(A.parse(A.encode(archive([updated]))).games[0].board, board);
+});
+
+test("line exceptions require confirmation, and never override physical limits", () => {
+  const check = (tiles, options = {}) => A.validate(archive([{ ...game, board: { version: 1, tiles, ...options } }]));
+  const repeated = [[0,0,1,2], [1,0,1,2]];
+  assert.throws(() => check(repeated), /Invalid saved board/);
+  check(repeated, { asPlayed: true });
+  assert.throws(() => check([[0,0,0,1], [1,0,1,1], [1,1,2,3]]));
+  assert.throws(() => check([[0,0,1,2]], { photo: "data:image/png" }));
+  for (const tiles of [
+    [], [[0,0,6,0]], [[0,0,1,"2"]], [[91,0,0,1]], [[0,0,1,2,3]],
+    [[0,0,0,1], [0,0,1,2]], [[0,0,1,2], [1,1,1,3]],
+    [0,1,2,3].map(x => [x,0,0,0]),
+  ]) assert.throws(() => check(tiles, { asPlayed: true }), /Invalid saved board/);
+});

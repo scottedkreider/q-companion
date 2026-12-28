@@ -180,6 +180,25 @@ try {
   await menu(page);
   await page.getByLabel("Theme").selectOption("afterlight");
   await finishGame(page);
+  await click(page, "Add board");
+  const sample = await page.evaluate(() => {
+    const tiles = [];
+    for (let x = 0; x < 6; x++) {
+      for (let y = 0; y < 6; y++) tiles.push([x, y, x, y]);
+    }
+    return QCBoardImage.render(tiles).toDataURL().split(",")[1];
+  });
+  await page.locator(".board-dialog input[type=file]:not([capture])").setInputFiles({
+    name: "test.png", mimeType: "image/png", buffer: Buffer.from(sample, "base64"),
+  });
+  await page.getByText("36 tiles", { exact: true }).waitFor();
+  await click(page, "Save board");
+  await click(page, "Download PNG");
+  await page.getByLabel("Board + game info").check();
+  const png = page.waitForEvent("download");
+  await page.locator("a.board-download[href]").click();
+  assert.equal((await png).suggestedFilename(), "q-companion-results.png");
+  await click(page, "Close");
   await click(page, "Edit Notes");
   await page.locator("#game-notes").fill("Played on the first phone");
   await click(page, "Save Notes");
@@ -195,6 +214,9 @@ try {
   await signIn(other);
   await click(other, "Game History");
   await marker(other, accountGame.id).waitFor();
+  const restored = (await games(other)).find(item => item.id === accountGame.id);
+  assert.equal(restored.board.tiles.length, 36);
+  assert.deepEqual(restored.board.tiles, accountGame.board.tiles);
   await replacement.context.setOffline(true);
   await gameButton(other, cloudOnly.id).click();
   await other.getByText("Recovered from the account", { exact: true }).waitFor();

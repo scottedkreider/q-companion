@@ -1,8 +1,8 @@
 (function (root, factory) {
-  const api = factory();
+  const api = factory(typeof module === "object" && module.exports ? require("./board.js") : root.QCBoard);
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.QCArchive = api;
-})(globalThis, function () {
+})(globalThis, function (board) {
   "use strict";
   const MAX_BYTES = 500000;
   const MAX_LOCAL_BYTES = 5000000;
@@ -24,6 +24,7 @@
         !Array.isArray(g.players) || g.players.length !== g.playerCount ||
         !Array.isArray(g.turnHistory) || g.turnHistory.length > 5000 ||
         typeof g.assignsWinner !== "boolean") fail("Invalid saved game.");
+    if ("board" in g && (g.status !== "finished" || !board.valid(g.board))) fail("Invalid saved board.");
     const ids = new Set();
     for (const p of g.players) {
       if (!obj(p) || !id(p.id) || ids.has(p.id) || !str(p.name, 10000) || !num(p.score)) fail("Invalid player.");
