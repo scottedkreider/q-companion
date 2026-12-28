@@ -44,35 +44,124 @@ const QCBoardImage = (() => {
   }
 
   function details(game, fields) {
-    const lines = [];
-    if (fields.date) lines.push(new Date(game.gameEndedAt || game.savedAt).toLocaleDateString(undefined, {
-      month: "long", day: "numeric", year: "numeric",
-    }));
     const players = game.players.map((player, i) => ({
-      label: fields.players ? player.name : "Player " + (i + 1), score: player.score,
+      label: fields.players ? player.name : "Player " + (i + 1),
+      score: player.score,
     }));
-    if (fields.winner && game.assignsWinner) {
-      const best = Math.max(...players.map(p => p.score));
-      const winners = players.filter(p => p.score === best);
-      lines.push((winners.length > 1 ? "Tie · " : "Winner · ") + winners.map(p => p.label).join(" & "));
-    }
-    if (fields.scores || fields.players) {
-      for (const player of players) {
-        lines.push(player.label + (fields.scores ? "   ·   " + player.score : ""));
+    const best = Math.max(...players.map(p => p.score));
+    const winners = fields.winner && game.assignsWinner ? players.filter(p => p.score === best) : [];
+    const date = fields.date ? new Date(game.gameEndedAt || game.savedAt).toLocaleDateString(undefined, {
+      month: "short", day: "numeric", year: "numeric",
+    }).toLocaleUpperCase() : "";
+    const showPlayers = fields.players || fields.scores;
+    const header = date || winners.length ? 100 : 0;
+    const standings = showPlayers ? (fields.scores ? 180 : 96) : 0;
+    return { players, winners, date, header, standings, scores: fields.scores };
+  }
+
+  // Draw the award as a path so exports look consistent across emoji fonts.
+  function trophy(ctx, x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.beginPath();
+    ctx.moveTo(-9, -10);
+    ctx.lineTo(-18, -10);
+    ctx.quadraticCurveTo(-18, 2, -6, 2);
+    ctx.moveTo(9, -10);
+    ctx.lineTo(18, -10);
+    ctx.quadraticCurveTo(18, 2, 6, 2);
+    ctx.moveTo(0, 4);
+    ctx.lineTo(0, 14);
+    ctx.moveTo(-10, 15);
+    ctx.lineTo(10, 15);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-12, -16);
+    ctx.lineTo(12, -16);
+    ctx.bezierCurveTo(12, 13, -12, 13, -12, -16);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Use a fixed design width to keep the typography proportional on tall boards.
+  function drawResults(ctx, top, info) {
+    const { players, winners, date, header, standings, scores } = info;
+    const scale = ctx.canvas.width / 1000;
+    const font = '"Arial", "Helvetica Neue", "Roboto", "DejaVu Sans", sans-serif';
+    const gold = "#ffda65";
+    ctx.save();
+    ctx.translate(0, top);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "#151d29";
+    ctx.fillRect(0, 0, 1000, header + standings + 1);
+    palette.forEach((color, i) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(i * 1000 / palette.length, 0, 1000 / palette.length + 1, 7);
+    });
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    if (header) {
+      if (date) {
+        ctx.fillStyle = "#d4dce6";
+        ctx.font = "700 26px " + font;
+        ctx.textAlign = winners.length ? "right" : "center";
+        ctx.letterSpacing = "2px";
+        ctx.fillText(date, winners.length ? 952 : 500, 56, 310);
+        ctx.letterSpacing = "0px";
+      }
+      if (winners.length) {
+        ctx.fillStyle = gold;
+        trophy(ctx, 66, 54);
+        ctx.textAlign = "left";
+        ctx.font = "900 26px " + font;
+        ctx.letterSpacing = "2px";
+        const label = winners.length > 1 ? "TIE" : "WINNER";
+        ctx.fillText(label, 105, 56);
+        const left = 128 + ctx.measureText(label).width;
+        ctx.letterSpacing = "0px";
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 34px " + font;
+        ctx.fillText(winners.map(p => p.label).join(" & "), left, 56, (date ? 615 : 952) - left);
+      }
+      if (standings) {
+        ctx.fillStyle = "#354253";
+        ctx.fillRect(45, header, 910, 2);
       }
     }
-    return lines;
+    if (standings) {
+      const column = 960 / players.length;
+      ctx.textAlign = "center";
+      players.forEach((player, i) => {
+        const x = 20 + (i + 0.5) * column;
+        const won = winners.includes(player);
+        if (i) {
+          ctx.fillStyle = "#354253";
+          ctx.fillRect(x - column / 2, header + 25, 2, standings - 50);
+        }
+        if (scores) {
+          ctx.font = "italic 900 90px " + font;
+          ctx.fillStyle = won ? gold : "#ffffff";
+          ctx.fillText(String(player.score), x, header + 71, column - 38);
+        }
+        ctx.font = "700 34px " + font;
+        ctx.fillStyle = won ? gold : "#d4dce6";
+        ctx.fillText(player.label, x, header + (scores ? 137 : 52), column - 32);
+      });
+    }
+    ctx.restore();
   }
 
   function render(tiles, game, fields = {}) {
     const canvas = document.createElement("canvas");
     const {columns, rows} = dimensions(tiles);
-    const lines = game ? details(game, fields) : [];
+    const info = game ? details(game, fields) : null;
+    const footer = info ? info.header + info.standings : 0;
     const size = Math.min(240, Math.floor(2400 / (Math.max(columns, rows) + 1)));
-    canvas.width = Math.max(lines.length ? 1400 : 0, (columns + 1) * size);
+    canvas.width = Math.max(footer ? 1400 : 0, (columns + 1) * size);
     const boardHeight = (rows + 1) * size;
-    const lineHeight = Math.round(canvas.width * 0.043);
-    canvas.height = boardHeight + (lines.length ? lineHeight * (lines.length + 1) : 0);
+    canvas.height = boardHeight + Math.ceil(footer * canvas.width / 1000);
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#f8f6f0";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -80,17 +169,7 @@ const QCBoardImage = (() => {
     for (const [x, y, color, shape] of tiles) {
       drawTile(ctx, margin + x * size, (y + 0.5) * size, size, color, shape);
     }
-    if (lines.length) {
-      ctx.fillStyle = "#153f3a";
-      ctx.fillRect(0, boardHeight, canvas.width, canvas.height - boardHeight);
-      ctx.fillStyle = "#ffffff";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = "600 " + Math.floor(lineHeight * 0.6) + "px system-ui, sans-serif";
-      lines.forEach((line, i) => {
-        ctx.fillText(line, canvas.width / 2, boardHeight + lineHeight * (1 + i), canvas.width * 0.93);
-      });
-    }
+    if (footer) drawResults(ctx, boardHeight, info);
     return canvas;
   }
 
