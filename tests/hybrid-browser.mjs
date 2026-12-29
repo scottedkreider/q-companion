@@ -126,12 +126,12 @@ async function seat(page, side, name) {
 }
 
 async function checkBoardHighlights(page) {
-  const borders = await page.evaluate(async () => {
+  const {borders, greenSymbol} = await page.evaluate(async () => {
     const tiles = Array.from({length: 6}, (_, x) => [x, 0, x, 0]);
     tiles.push([2, 1, 2, 0], [5, 1, 5, 1]); // Repeated tile at the crossing, legal pair at the end.
     const game = {id: "highlights", board: {tiles, asPlayed: true}};
     await QCBoardImage.cache("test", game.id, "put", {
-      signature: "v2:" + JSON.stringify(tiles), blob: new Blob(),
+      signature: "v3:" + JSON.stringify(tiles), blob: new Blob(),
     });
     const png = await createImageBitmap(await QCBoardImage.savedPNG(game, "test"));
     const ctx = document.createElement("canvas").getContext("2d");
@@ -139,11 +139,15 @@ async function checkBoardHighlights(page) {
     ctx.canvas.height = png.height;
     ctx.drawImage(png, 0, 0);
     const size = png.width / 7; // Six columns plus the margins.
-    return tiles.map(([x, y]) =>
-      [...ctx.getImageData((x + 0.525) * size, (y + 1) * size, 1, 1).data].slice(0, 3));
+    const rgb = (x, y) => [...ctx.getImageData(x * size, y * size, 1, 1).data].slice(0, 3);
+    return {
+      borders: tiles.map(([x, y]) => rgb(x + 0.525, y + 1)),
+      greenSymbol: rgb(4, 1),
+    };
   });
   const green = [34, 218, 102], red = [255, 69, 38], plain = [21, 29, 41];
   assert.deepEqual(borders, [green, green, red, green, green, green, red, plain]);
+  assert.deepEqual(greenSymbol, [0, 119, 79]);
 }
 
 async function addBoard(page, seating = false) {

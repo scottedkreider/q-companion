@@ -1,6 +1,9 @@
 const QCBoardImage = (() => {
   "use strict";
   const palette = ["#ff494b", "#ff942b", "#ffda36", "#12c59b", "#27aeff", "#9984ff"];
+  // Darken only the green symbols so they stand apart from Qwirkle outlines.
+  const tilePalette = palette.slice();
+  tilePalette[3] = "#00774f";
 
   function drawTile(ctx, x, y, size, color, shape) {
     ctx.save();
@@ -10,7 +13,7 @@ const QCBoardImage = (() => {
     ctx.beginPath();
     ctx.roundRect(-0.485, -0.485, 0.97, 0.97, 0.075);
     ctx.fill();
-    ctx.fillStyle = palette[color];
+    ctx.fillStyle = tilePalette[color];
     ctx.beginPath();
     if (shape === 0) {
       ctx.arc(0, 0, 0.37, 0, Math.PI * 2);
@@ -304,9 +307,9 @@ const QCBoardImage = (() => {
     });
   }
 
-  // Regenerate older PNGs without Qwirkle highlights on their next read.
+  // Regenerate cached PNGs when the board artwork changes.
   function signature(tiles) {
-    return "v3:" + JSON.stringify(tiles);
+    return "v4:" + JSON.stringify(tiles);
   }
 
   async function savedPNG(game, owner) {
