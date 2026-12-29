@@ -131,7 +131,7 @@ async function checkBoardHighlights(page) {
     tiles.push([2, 1, 2, 0], [5, 1, 5, 1]); // Repeated tile at the crossing, legal pair at the end.
     const game = {id: "highlights", board: {tiles, asPlayed: true}};
     await QCBoardImage.cache("test", game.id, "put", {
-      signature: "v3:" + JSON.stringify(tiles), blob: new Blob(),
+      signature: "v4:" + JSON.stringify(tiles), blob: new Blob(),
     });
     const png = await createImageBitmap(await QCBoardImage.savedPNG(game, "test"));
     const ctx = document.createElement("canvas").getContext("2d");
@@ -148,6 +148,35 @@ async function checkBoardHighlights(page) {
   const green = [34, 218, 102], red = [255, 69, 38], plain = [21, 29, 41];
   assert.deepEqual(borders, [green, green, red, green, green, green, red, plain]);
   assert.deepEqual(greenSymbol, [0, 119, 79]);
+}
+
+async function checkQwirkleStars(page) {
+  const views = await page.evaluate(() => {
+    // An L with two Qwirkles starting at the same corner in the original view.
+    const tiles = Array.from({length: 6}, (_, i) => [i, 0, i, 0]);
+    for (let i = 1; i < 6; i++) tiles.push([0, i, 0, i]);
+    return [0, 1, 2, 3].map(turns => {
+      const canvas = QCBoardImage.render(tiles, null, {}, {turns});
+      const ctx = canvas.getContext("2d");
+      const size = canvas.width / 7;
+      // Only the arrowhead extends beyond the shaft on the forward side.
+      function arrow(x, y) {
+        const black = (dx, dy) => ctx.getImageData((x + dx) * size, (y + dy) * size, 1, 1)
+          .data.slice(0, 3).every(channel => channel === 0);
+        if (black(0.02, -0.065) && !black(-0.02, -0.065)) return "right";
+        if (black(-0.065, 0.02) && !black(-0.065, -0.02)) return "down";
+        return null;
+      }
+      return [arrow(0.34, 0.76), arrow(0.76, 0.34), arrow(0.55, 0.55),
+        arrow(5.55, 0.55), arrow(0.55, 5.55)];
+    });
+  });
+  assert.deepEqual(views, [
+    ["right", "down", null, null, null],
+    [null, null, "right", "down", null],
+    [null, null, null, "down", "right"],
+    [null, null, "down", null, "right"],
+  ]);
 }
 
 async function addBoard(page, seating = false) {
@@ -194,6 +223,7 @@ try {
   const first = await phone();
   const page = first.page;
   await checkBoardHighlights(page);
+  await checkQwirkleStars(page);
   await page.getByLabel("Theme").selectOption("toyShop");
   assert.equal(await page.locator("#theme-mode option").filter({ hasText: /toy shop/i }).count(), 1);
   await page.reload();

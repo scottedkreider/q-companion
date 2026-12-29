@@ -4,6 +4,7 @@ const QCBoardImage = (() => {
   // Darken only the green symbols so they stand apart from Qwirkle outlines.
   const tilePalette = palette.slice();
   tilePalette[3] = "#00774f";
+  const qwirkleGreen = "#22da66";
 
   function drawTile(ctx, x, y, size, color, shape) {
     ctx.save();
@@ -43,6 +44,63 @@ const QCBoardImage = (() => {
     ctx.strokeStyle = active ? "#ff4526" : "#ffb432";
     ctx.lineWidth = size * 0.105;
     ctx.strokeRect(x + size * 0.05, y + size * 0.05, size * 0.9, size * 0.9);
+  }
+
+  function drawStar(ctx, down) {
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.27, 0, Math.PI * 2);
+    ctx.fillStyle = "#151d29";
+    ctx.fill();
+    ctx.strokeStyle = "#fffef8";
+    ctx.lineWidth = 0.028;
+    ctx.stroke();
+
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const angle = i * Math.PI / 5 - Math.PI / 2;
+      const radius = i % 2 ? 0.125 : 0.24;
+      ctx.lineTo(radius * Math.cos(angle), radius * Math.sin(angle) + 0.015);
+    }
+    ctx.closePath();
+    ctx.fillStyle = qwirkleGreen;
+    ctx.fill();
+
+    if (down) ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    ctx.moveTo(-0.11, -0.044);
+    ctx.lineTo(0, -0.044);
+    ctx.lineTo(0, -0.10);
+    ctx.lineTo(0.12, 0);
+    ctx.lineTo(0, 0.10);
+    ctx.lineTo(0, 0.044);
+    ctx.lineTo(-0.11, 0.044);
+    ctx.fill();
+  }
+
+  function drawQwirkleStars(ctx, qwirkles, size, turns) {
+    const starts = new Map();
+    for (const line of qwirkles) {
+      // Clockwise directions in the viewer's orientation: right, down, left, up.
+      const vertical = line[0][0] === line[1][0];
+      const direction = (turns + (vertical ? 1 : 0)) % 4;
+      const first = direction < 2 ? line[0] : line.at(-1);
+      if (!starts.has(first)) starts.set(first, []);
+      starts.get(first).push(direction % 2 === 1);
+    }
+    for (const [[x, y], directions] of starts) {
+      for (const down of directions) {
+        ctx.save();
+        ctx.translate((x + 0.5) * size, (y + 0.5) * size);
+        ctx.rotate(-turns * Math.PI / 2);
+        ctx.scale(size, size);
+        ctx.translate(-0.45, -0.45);
+        // Separate the two badges when both lines start on this tile.
+        if (directions.length === 2) ctx.translate(down ? 0.21 : -0.21, down ? -0.21 : 0.21);
+        drawStar(ctx, down);
+        ctx.restore();
+      }
+    }
   }
 
   function dimensions(tiles) {
@@ -267,7 +325,7 @@ const QCBoardImage = (() => {
     }
     const {lines, qwirkles} = QCBoard.inspect(tiles);
     // Leave enough dark space around the symbols to scan the PNG again.
-    ctx.strokeStyle = "#22da66";
+    ctx.strokeStyle = qwirkleGreen;
     ctx.lineWidth = size * 0.05;
     for (const [x, y] of new Set(qwirkles.flat())) {
       ctx.strokeRect((x + 0.025) * size, (y + 0.025) * size, size * 0.95, size * 0.95);
@@ -276,6 +334,7 @@ const QCBoardImage = (() => {
     for (const [x, y] of new Set(lines.flatMap(line => line.cells))) {
       highlight(ctx, x * size, y * size, size);
     }
+    drawQwirkleStars(ctx, qwirkles, size, turns);
     ctx.restore();
     if (seats) drawSeats(ctx, fullWidth, boardHeight, scale, QCBoard.rotatedSeats(seats, turns), game.players);
     if (footer) drawResults(ctx, boardHeight, fullWidth, info);
@@ -309,7 +368,7 @@ const QCBoardImage = (() => {
 
   // Regenerate cached PNGs when the board artwork changes.
   function signature(tiles) {
-    return "v4:" + JSON.stringify(tiles);
+    return "v5:" + JSON.stringify(tiles);
   }
 
   async function savedPNG(game, owner) {
