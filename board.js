@@ -18,18 +18,19 @@
   }
 
   function inspect(tiles) {
-    const errors = [], lines = [];
+    const errors = [], lines = [], qwirkles = [];
+    const result = { errors, lines, qwirkles };
     const fail = (message, cells = []) => errors.push({ message, cells });
     if (!Array.isArray(tiles) || !tiles.length || tiles.length > 108) {
       fail("A board needs 1 to 108 tiles.");
-      return { errors, lines };
+      return result;
     }
     const grid = new Map(), inventory = new Map();
     for (const tile of tiles) {
       if (!Array.isArray(tile) || tile.length !== 4 ||
           !tile.every((n, i) => Number.isInteger(n) && n >= 0 && n <= (i < 2 ? 90 : 5))) {
         fail("Check tile values and board size.");
-        return { errors, lines };
+        return result;
       }
       const [x, y, c, s] = tile;
       grid.set(key(x, y), tile);
@@ -67,14 +68,17 @@
         const colorCount = new Set(cells.map(t => t[2])).size;
         const shapeCount = new Set(cells.map(t => t[3])).size;
         if (colorCount === 1 && shapeCount === cells.length ||
-            shapeCount === 1 && colorCount === cells.length) continue;
+            shapeCount === 1 && colorCount === cells.length) {
+          if (cells.length === 6) qwirkles.push(cells);
+          continue;
+        }
         const where = dx ? "Row " + (y + 1) : "Column " + (x + 1);
         const reason = cells.length > 6 ? "more than six tiles" :
           colorCount === 1 || shapeCount === 1 ? "repeated tile" : "mixed colors and shapes";
         lines.push({ message: where + " · " + reason, cells });
       }
     }
-    return { errors, lines };
+    return result;
   }
 
   // Seats are player IDs in clockwise order, relative to the original photo.

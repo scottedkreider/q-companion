@@ -262,7 +262,14 @@ const QCBoardImage = (() => {
     for (const [x, y, color, shape] of tiles) {
       drawTile(ctx, x * size, y * size, size, color, shape);
     }
-    const {lines} = QCBoard.inspect(tiles);
+    const {lines, qwirkles} = QCBoard.inspect(tiles);
+    // Leave enough dark space around the symbols to scan the PNG again.
+    ctx.strokeStyle = "#22da66";
+    ctx.lineWidth = size * 0.05;
+    for (const [x, y] of new Set(qwirkles.flat())) {
+      ctx.strokeRect((x + 0.025) * size, (y + 0.025) * size, size * 0.95, size * 0.95);
+    }
+    // Errors take precedence where two lines cross.
     for (const [x, y] of new Set(lines.flatMap(line => line.cells))) {
       highlight(ctx, x * size, y * size, size);
     }
@@ -297,9 +304,9 @@ const QCBoardImage = (() => {
     });
   }
 
-  // Refresh older PNGs that predate rule highlights on their next read.
+  // Regenerate older PNGs without Qwirkle highlights on their next read.
   function signature(tiles) {
-    return "v2:" + JSON.stringify(tiles);
+    return "v3:" + JSON.stringify(tiles);
   }
 
   async function savedPNG(game, owner) {

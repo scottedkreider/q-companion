@@ -88,6 +88,27 @@ test("saved board survives notes, snapshots and archive round trips", () => {
   assert.deepEqual(A.parse(A.encode(archive([updated]))).games[0].board, board);
 });
 
+test("crossing Qwirkles can complete both a color and a shape", () => {
+  const row = Array.from({length: 6}, (_, x) => [x, 0, 0, x]);
+  const column = Array.from({length: 6}, (_, y) => [2, y, y, 2]);
+  const tiles = [...row, ...column.slice(1)];
+  assert.deepEqual(Board.inspect(tiles), {errors: [], lines: [], qwirkles: [row, column]});
+});
+
+test("only a complete, valid line counts as a Qwirkle", () => {
+  const row = Array.from({length: 6}, (_, x) => [x, 0, x, 0]);
+  assert.deepEqual(Board.inspect(row.slice(1)).qwirkles, []);
+  for (const tiles of [
+    [...row.slice(0, 5), [5, 0, 0, 0]],
+    [...row.slice(0, 5), [5, 0, 5, 1]],
+    [...row, [6, 0, 0, 0]],
+  ]) {
+    const {lines, qwirkles} = Board.inspect(tiles);
+    assert.equal(lines.length, 1);
+    assert.deepEqual(qwirkles, []);
+  }
+});
+
 test("line exceptions require confirmation, and never override physical limits", () => {
   const check = (tiles, options = {}) => A.validate(archive([{ ...game, board: { version: 1, tiles, ...options } }]));
   const repeated = [[0,0,1,2], [1,0,1,2]];
