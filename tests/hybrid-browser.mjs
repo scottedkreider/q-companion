@@ -219,7 +219,57 @@ const gameButton = (page, id) => row(page, id).locator("[data-history-id]");
 const marker = (page, id) => row(page, id).getByRole("img", { name: "Saved to your account" });
 const cloudGame = id => read("A").archive?.games.find(game => game.id === id);
 
+async function checkTilePicker() {
+  const {page, context, errors} = await phone();
+  const game = {...fixture("picker"), board: {version: 1, tiles: [[0,0,4,5], [1,0,4,3]]}};
+  await page.getByLabel("Theme").selectOption("toyShop");
+  await page.evaluate(game => QCAccount.saveGames([game]), game);
+  await click(page, "Game History");
+  await gameButton(page, game.id).click();
+  await click(page, "Edit board");
+  const board = page.locator(".board-viewport canvas");
+  const picker = page.locator(".tile-picker[open]");
+  const options = picker.locator(".board-options button");
+  const selection = () => picker.locator('[aria-pressed="true"]').getAttribute("aria-label");
+  async function checkChoices() {
+    const names = await options.evaluateAll(items => items.map(item => item.getAttribute("aria-label")));
+    assert.equal(names.length, 36);
+    assert.equal(new Set(names).size, 36);
+    for (const name of names) {
+      await button(picker, name).tap();
+      assert.equal(await selection(), name);
+      assert.equal(await picker.locator("h2").textContent(), name);
+    }
+  }
+
+  // The two tiles occupy the center row, with a one-cell margin on each side.
+  const {width, height} = await board.boundingBox();
+  const tapFirst = () => board.tap({position: {x: width * 3/8, y: height / 2}});
+  await tapFirst();
+  assert.equal(await selection(), "Blue clover");
+  await checkChoices();
+  await click(picker, "Cancel");
+  await tapFirst();
+  assert.equal(await selection(), "Blue clover");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await selection(), "Purple square");
+  await click(picker, "Apply");
+  await board.tap({position: {x: width * 3/8, y: height * 5/6}});
+  await checkChoices();
+  await button(picker, "Purple clover").tap();
+  await click(picker, "Apply");
+  assert.deepEqual((await games(page))[0].board, game.board);
+  await click(page, "Save board");
+  await page.locator(".board-dialog").waitFor({state:"detached"});
+  assert.deepEqual((await games(page))[0].board.tiles, [[0,0,5,3], [1,0,4,3], [0,1,5,5]]);
+  assert.deepEqual(errors, []);
+  await context.close();
+}
+
 try {
+  await checkTilePicker();
   const first = await phone();
   const page = first.page;
   await checkBoardHighlights(page);

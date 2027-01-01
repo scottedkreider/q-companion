@@ -357,44 +357,58 @@ const QCBoardUI = (() => {
 
     function pickTile(x, y, current, apply) {
       const picker = document.createElement("dialog");
-      picker.className = "board-dialog board-picker";
+      picker.className = "board-dialog board-picker tile-picker";
       picker.setAttribute("aria-label", current ? "Edit tile" : "Add tile");
       picker.innerHTML = `
-        <div class="board-title"><h2 class="section-title"></h2><button data-dismiss aria-label="Cancel">×</button></div>
-        <div class="board-options" role="group" aria-label="Color"></div>
-        <div class="board-options" role="group" aria-label="Shape"></div>
+        <div class="board-title"><h2 class="section-title" aria-live="polite"></h2><button data-dismiss aria-label="Cancel">×</button></div>
+        <div class="board-options" role="group" aria-label="Choose a tile"></div>
         <div class="button-row">
           ${current && draft.length > 1 ? '<button data-delete>Remove</button>' : ""}
           <button class="primary" data-apply>Apply</button>
         </div>`;
       dialog.append(picker);
-      const tile = current ? [...current] : [x, y, 0, 0];
-      const groups = [...picker.querySelectorAll(".board-options")];
-      function update() {
-        picker.querySelector("h2").textContent = model.name(tile);
-        groups.forEach((group, i) => {
-          [...group.children].forEach((button, index) => {
-            const ctx = button.firstChild.getContext("2d");
-            image.drawTile(ctx, 0, 0, 96, i === 0 ? index : tile[2], i === 1 ? index : tile[3]);
-            button.setAttribute("aria-pressed", index === tile[i+2]);
-          });
-        });
+      const grid = picker.querySelector(".board-options");
+      const title = picker.querySelector("h2");
+      let tile, selected;
+      function select(color, shape) {
+        if (selected) {
+          selected.setAttribute("aria-pressed", "false");
+          selected.tabIndex = -1;
+        }
+        tile = [x, y, color, shape];
+        title.textContent = model.name(tile);
+        selected = grid.children[color * model.shapes.length + shape];
+        selected.setAttribute("aria-pressed", "true");
+        selected.tabIndex = 0;
       }
-      groups.forEach((group, i) => {
-        (i ? model.shapes : model.colors).forEach((name, index) => {
+      model.colors.forEach((_, color) => {
+        model.shapes.forEach((_, shape) => {
           const button = document.createElement("button");
-          button.setAttribute("aria-label", name);
+          button.tabIndex = -1;
+          button.setAttribute("aria-label", model.name([x, y, color, shape]));
+          button.setAttribute("aria-pressed", "false");
           button.innerHTML = '<canvas width="96" height="96"></canvas>';
-          button.onclick = () => { tile[i+2] = index; update(); };
-          group.append(button);
+          image.drawTile(button.firstChild.getContext("2d"), 0, 0, 96, color, shape);
+          button.onclick = () => select(color, shape);
+          grid.append(button);
         });
       });
+      grid.onkeydown = event => {
+        const step = {ArrowUp: [-1,0], ArrowDown: [1,0], ArrowLeft: [0,-1], ArrowRight: [0,1]}[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const color = tile[2] + step[0], shape = tile[3] + step[1];
+        if (!model.colors[color] || !model.shapes[shape]) return;
+        select(color, shape);
+        selected.focus();
+      };
       picker.querySelector("[data-dismiss]").onclick = () => picker.close();
       picker.querySelector("[data-apply]").onclick = () => { picker.close(); apply(tile); };
       const remove = picker.querySelector("[data-delete]");
       if (remove) remove.onclick = () => { picker.close(); apply(null); };
       picker.onclose = () => picker.remove();
-      update();
+      select(current?.[2] ?? 0, current?.[3] ?? 0);
+      selected.autofocus = true;
       picker.showModal();
     }
 

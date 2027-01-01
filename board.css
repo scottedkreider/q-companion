@@ -106,20 +106,32 @@ body:has(.board-dialog[open]) {
 .board-viewport canvas.board-large { width: 225%; height: auto; }
 .board-viewport canvas:not([tabindex])[style] { height: auto; }
 .board-picker { width: min(420px, 96vw); }
+.tile-picker { grid-template-rows: auto minmax(0, 1fr) auto; }
 .board-options {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: max-content;
   gap: 3px;
+  padding: 4px;
+  overflow-y: auto;
+  scroll-padding: 4px;
+  overscroll-behavior: contain;
 }
 
 .board-picker .board-options button {
+  border: 0;
+  min-height: 44px;
+  min-width: 0;
   padding: 3px;
   box-shadow: none;
   background: transparent;
 }
 
 .board-options canvas { display: block; width: 100%; }
-.board-picker .board-options [aria-pressed="true"] { outline: 3px solid var(--primary); }
+.board-picker .board-options [aria-pressed="true"] {
+  outline: 3px solid var(--primary);
+  outline-offset: -1px;
+}
 .board-form {
   display: grid;
   gap: 4px;
