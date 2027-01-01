@@ -40,11 +40,11 @@ const handler = createBackupHandler({
   getStore: () => ({
     get: read,
     setEnabled: (id, enabled) => write(id, { enabled }),
-    clear: id => write(id, { ...empty, revision: read(id).revision + 1 }),
-    save(id, archive, revision, { manual = false } = {}) {
+    clear: id => write(id, { ...empty, deletedIds: [], revision: read(id).revision + 1 }),
+    save(id, archive, revision, { manual = false, deletedIds = [] } = {}) {
       if ((!read(id).enabled && !manual) || read(id).revision !== revision) return null;
       uploads++;
-      return write(id, { archive, revision: revision + 1, backedUpAt: archive ? new Date().toISOString() : null });
+      return write(id, { archive, deletedIds, revision: revision + 1, backedUpAt: archive ? new Date().toISOString() : null });
     },
   }),
 });
@@ -64,13 +64,14 @@ const mockIdentity = `window.QCIdentity = {
 };
 window.dispatchEvent(new Event("qc-identity-ready"));`;
 
-async function phone() {
+async function phone(beforeGet = null) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await context.route("**/auth-bundle.js", route => route.fulfill({
     status: 200, contentType: "application/javascript", body: mockIdentity,
   }));
   await context.route("**/api/backup**", async route => {
     const req = route.request();
+    if (beforeGet && req.method() === "GET") await beforeGet();
     if (req.method() === "PUT" && failNextBackup) {
       failNextBackup = false;
       return route.fulfill({ status: 503, json: { error: "Temporary outage." } });
@@ -268,6 +269,64 @@ async function checkTilePicker() {
   await context.close();
 }
 
+async function checkDeletionSync() {
+  const original = fixture("delete-me");
+  const fresh = fixture("played-offline");
+  const owner = "deletion-test";
+  write(owner, { enabled: true, archive: { schemaVersion: 1, games: [original] }, revision: 1, backedUpAt: now });
+  let gate;
+  const a = await phone(), b = await phone(() => gate);
+  for (const { page } of [a, b]) {
+    await page.evaluate(id => sessionStorage.setItem("next-id", id), owner);
+    await signIn(page);
+    await click(page, "Game History");
+    await marker(page, original.id).waitFor();
+  }
+
+  // The second browser still has the deleted game, a board edit and a new offline game.
+  await b.context.setOffline(true);
+  await b.page.evaluate(game => {
+    const [old] = QCAccount.read().games;
+    QCAccount.saveGames([game, { ...old, board: { version: 1, tiles: [[0,0,0,0]] } }]);
+    QCBackup.schedule();
+  }, fresh);
+  await gameButton(a.page, original.id).click();
+  await click(a.page, "Delete Saved Game");
+  await click(a.page, "Delete");
+  await a.page.getByRole("heading", { name: "Game History" }).waitFor();
+  assert.equal(read(owner).archive, null);
+  assert.deepEqual(read(owner).deletedIds, [original.id]);
+  await b.context.setOffline(false);
+  await marker(b.page, fresh.id).waitFor();
+  assert.deepEqual((await games(b.page)).map(g => g.id), [fresh.id]);
+  assert.deepEqual(await b.page.evaluate(() => QCAccount.read().pendingBoards), []);
+  assert.deepEqual(read(owner).archive.games, [fresh]);
+  assert.deepEqual(read(owner).deletedIds, [original.id]);
+  assert.equal(await row(b.page, original.id).count(), 0);
+
+  // Hold the initial GET while opening a saved game. It must never offer local deletion.
+  let release;
+  gate = new Promise(resolve => { release = resolve; });
+  await b.page.reload();
+  if (await button(b.page, "Game History").count()) await click(b.page, "Game History");
+  await gameButton(b.page, fresh.id).click();
+  await click(b.page, "Delete Saved Game");
+  assert.ok(await button(b.page, "Delete").isDisabled());
+  assert.equal(await b.page.getByText("Delete from this browser?", { exact: true }).count(), 0);
+  release();
+  await b.page.getByText("Delete from this browser and your account?", { exact: true }).waitFor();
+  await click(b.page, "Keep Saved Game");
+  await a.page.reload();
+  if (await button(a.page, "Game History").count()) await click(a.page, "Game History");
+  await marker(a.page, fresh.id).waitFor();
+  assert.equal(await row(a.page, original.id).count(), 0);
+  for (const { context, errors } of [a, b]) {
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  console.log("PASS: cross-device deletion, final game, pending board cleanup, new offline game and delayed account load.");
+}
+
 try {
   await checkTilePicker();
   const first = await phone();
@@ -463,6 +522,7 @@ try {
 
   assert.deepEqual(first.errors, []);
   assert.deepEqual(replacement.errors, []);
+  await checkDeletionSync();
   console.log("PASS: mobile gameplay, account history, per-game saves and deletion, automatic backup, offline recovery, and separate guest history.");
 } finally {
   await browser.close();

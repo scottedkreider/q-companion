@@ -31,11 +31,21 @@ if (process.env.VERCEL_ENV === "preview") {
     assert.equal((await store.setEnabled(owner, false)).enabled, false);
     assert.equal(await store.save(owner, archive, 2), null);
     assert.deepEqual((await store.get(owner)).archive, archive);
-    assert.equal((await store.save(owner, null, 2, { manual: true })).backedUpAt, null);
-    assert.equal((await store.get(owner)).archive, null);
+    const deletedIds = [game.id];
+    assert.equal((await store.save(owner, null, 2, { manual: true, deletedIds })).backedUpAt, null);
+    const afterDelete = await store.get(owner);
+    assert.equal(afterDelete.archive, null);
+    assert.deepEqual(afterDelete.deletedIds, deletedIds);
+    assert.equal(await store.save(owner, archive, 2, { manual: true }), null);
+    const fresh = { ...archive, games: [{ ...game, id: "new-game" }] };
+    await store.save(owner, fresh, 3, { manual: true, deletedIds });
+    const afterSave = await store.get(owner);
+    assert.deepEqual(afterSave.archive, fresh);
+    assert.deepEqual(afterSave.deletedIds, deletedIds);
   } finally {
     await store.clear(owner);
   }
   assert.equal((await store.get(owner)).archive, null);
+  assert.equal((await store.get(owner)).deletedIds, undefined);
   console.log("PASS: Neon account snapshot, manual save with backup off, opt-in, account scope, and deletion.");
 }

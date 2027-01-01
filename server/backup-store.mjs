@@ -11,10 +11,13 @@ export function createBackupStore(url) {
   }
 
   return {
-    get(owner) {
-      return scoped(owner, sql`
+    async get(owner) {
+      const row = await scoped(owner, sql`
         SELECT enabled, archive, revision, backed_up_at AS "backedUpAt"
         FROM qcloud.account_backups WHERE owner_id = ${owner}`);
+      if (!row?.archive?.deletedIds) return row;
+      const { deletedIds, ...archive } = row.archive;
+      return { ...row, deletedIds, archive: archive.games.length ? archive : null };
     },
     setEnabled(owner, enabled) {
       return scoped(owner, sql`
@@ -23,8 +26,12 @@ export function createBackupStore(url) {
         ON CONFLICT (owner_id) DO UPDATE SET enabled = EXCLUDED.enabled
         RETURNING enabled, revision, backed_up_at AS "backedUpAt"`);
     },
-    save(owner, archive, expectedRevision, { manual = false } = {}) {
-      const payload = archive ? JSON.stringify(archive) : null;
+    save(owner, archive, expectedRevision, { manual = false, deletedIds = [] } = {}) {
+      // Keep deletion markers in the same revision-checked JSONB write, even for the last game.
+      const snapshot = deletedIds.length
+        ? { schemaVersion: 1, games: archive?.games ?? [], deletedIds }
+        : archive;
+      const payload = snapshot ? JSON.stringify(snapshot) : null;
       if (manual && expectedRevision === 0) {
         return scoped(owner, sql`
           INSERT INTO qcloud.account_backups (owner_id, archive, revision, backed_up_at)
@@ -38,7 +45,7 @@ export function createBackupStore(url) {
       return scoped(owner, sql`
         UPDATE qcloud.account_backups
         SET archive = ${payload}::jsonb, revision = revision + 1,
-            backed_up_at = CASE WHEN ${payload}::jsonb IS NULL THEN NULL ELSE now() END
+            backed_up_at = CASE WHEN ${!!archive} THEN now() ELSE NULL END
         WHERE owner_id = ${owner} AND (enabled OR ${manual}) AND revision = ${expectedRevision}
         RETURNING enabled, revision, backed_up_at AS "backedUpAt"`);
     },

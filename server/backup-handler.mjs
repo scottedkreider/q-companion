@@ -8,6 +8,8 @@ const reply = (data, status = 200) => Response.json(data, {
   headers: { "Cache-Control": "no-store, private", "X-Content-Type-Options": "nosniff" },
 });
 const changed = () => reply({ error: "Cloud history changed. Try again." }, 409);
+// Older clients immediately retry conflicts after merging. Stop that loop for a deleted ID.
+const deleted = () => reply({ error: "A game was deleted on another device. Reload to refresh your history." }, 422);
 const tooLarge = () => reply({ error: "Cloud backup is too large. Your local games are still available." }, 413);
 
 async function changeGame(store, owner, revision, gameId, game) {
@@ -17,6 +19,9 @@ async function changeGame(store, owner, revision, gameId, game) {
   const alreadySaved = game && previous && archiveFormat.canonical(previous) === archiveFormat.canonical(game);
   if (alreadySaved || (!game && !previous)) return reply(backup);
   if (backup.revision !== revision) return changed();
+  const previousDeletes = backup.deletedIds ?? [];
+  if (game && previousDeletes.includes(gameId)) return deleted();
+  const deletedIds = game ? previousDeletes : [...previousDeletes, gameId];
 
   const remaining = games.filter(entry => entry.id !== gameId);
   const next = game ? [game, ...remaining] : remaining;
@@ -25,8 +30,8 @@ async function changeGame(store, owner, revision, gameId, game) {
     try { archiveFormat.encode(archive, MAX_BACKUP_BYTES); }
     catch { return tooLarge(); }
   }
-  const saved = await store.save(owner, archive, revision, { manual: true });
-  return saved ? reply({ ...saved, archive }) : changed();
+  const saved = await store.save(owner, archive, revision, { manual: true, deletedIds });
+  return saved ? reply({ ...saved, archive, deletedIds }) : changed();
 }
 
 export function createBackupHandler({ identify, getStore }) {
@@ -82,8 +87,15 @@ export function createBackupHandler({ identify, getStore }) {
       catch { return reply({ error: "Invalid game history." }, 400); }
       if (!archive.games.length) return reply({ error: "There are no games to back up." }, 400);
 
-      const saved = await store.save(owner, archive, body.revision);
-      return saved ? reply(saved) : changed();
+      // Never trust a client's deletion list. The conditional write also covers a
+      // concurrent delete between this read and save.
+      const current = await store.get(owner) ?? emptyBackup;
+      if (current.revision !== body.revision) return changed();
+      const deletedIds = current.deletedIds ?? [];
+      const removed = new Set(deletedIds);
+      if (archive.games.some(game => removed.has(game.id))) return deleted();
+      const saved = await store.save(owner, archive, body.revision, { deletedIds });
+      return saved ? reply({ ...saved, deletedIds }) : changed();
     } catch {
       return reply({ error: "Cloud backup unavailable. Local games are still available." }, 503);
     }

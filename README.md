@@ -97,6 +97,10 @@ Turn on **Cloud Backup** in the start menu after signing in with Google. While t
 
 Signing in adds missing account games to the browser’s Game History and keeps local edits. A cloud icon marks a game saved to the account. Use **Cloud+** to save one game or its local edits, including while automatic backup is off. **Cloud Backup Options** can delete the whole cloud backup while keeping browser history.
 
+Deleting a cloud-saved game removes it from the account and from other browsers when they next sync. If the app is still checking the account, wait for the delete confirmation to show which copies will be removed. Guest games stay local.
+
+The server keeps deleted game IDs in the existing account snapshot, including when no games remain. A revision check protects the games and deletion list together. Only an explicit deletion marks an ID, so new offline games can still upload. Clearing the entire cloud backup also clears its deletion list. Deletions made before this feature have no marker and may need to be repeated once if an older browser restores a copy.
+
 Use separate Neon environments for preview and production. Apply `db/migrations/004_account_backups.sql` after migrations 002 and 003, with the existing restricted `q_hybrid_app` role. The migration copies the latest recoverable per-game records once and initializes the new setting to off. Configure `QC_HYBRID_DATABASE_URL`, `NEON_AUTH_BASE_URL`, and `NEON_AUTH_JWKS_URL` on Vercel.
 
 Run `npm test` for scoring, history, and API checks. Run `npm run test:browser` with Chrome installed for the mobile browser flow. Vercel also runs a synthetic Neon round trip during preview builds.

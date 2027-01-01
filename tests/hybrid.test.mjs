@@ -74,9 +74,9 @@ test("cloud backup is opt-in, scoped to the signed-in owner, and restorable afte
   const store = {
     get: read,
     setEnabled: (owner, enabled) => write(owner, { enabled }),
-    save: (owner, snapshot, revision, { manual = false } = {}) => (manual || read(owner).enabled) && read(owner).revision === revision
-      ? write(owner, { archive: snapshot, revision: revision + 1, backedUpAt: now }) : null,
-    clear: owner => write(owner, { ...empty, revision: read(owner).revision + 1 }),
+    save: (owner, snapshot, revision, { manual = false, deletedIds = [] } = {}) => (manual || read(owner).enabled) && read(owner).revision === revision
+      ? write(owner, { archive: snapshot, deletedIds, revision: revision + 1, backedUpAt: snapshot ? now : null }) : null,
+    clear: owner => write(owner, { ...empty, deletedIds: [], revision: read(owner).revision + 1 }),
   };
   let actor = "A";
   const handle = createBackupHandler({ identify: () => actor ? { id: actor } : null, getStore: () => store });
@@ -106,7 +106,28 @@ test("cloud backup is opt-in, scoped to the signed-in owner, and restorable afte
   const query = "?game=" + encodeURIComponent(second.id);
   assert.equal((await request("DELETE", undefined, query + "&revision=1")).status, 409);
   assert.deepEqual((await (await request("DELETE", undefined, query + "&revision=2")).json()).archive, archive);
+  assert.deepEqual(read("A").deletedIds, [second.id]);
+  assert.equal((await request("DELETE", undefined, query + "&revision=2")).status, 200);
+  assert.equal(read("A").revision, 3);
+  assert.equal((await request("PATCH", { enabled: true })).status, 200);
+  const stale = { schemaVersion: 1, games: [second, game] };
+  assert.equal((await request("PUT", { archive: stale, revision: 2 })).status, 409);
+  assert.equal((await request("PUT", { archive: stale, revision: 3 })).status, 422);
+  assert.equal((await request("POST", { game: second, revision: 3 })).status, 422);
+  assert.equal((await request("PUT", { archive: { ...archive, deletedIds: [game.id] }, revision: 3 })).status, 200);
+  assert.deepEqual(read("A").deletedIds, [second.id]);
+  const last = await (await request("DELETE", undefined, "?game=" + game.id + "&revision=4")).json();
+  assert.equal(last.archive, null);
+  assert.deepEqual(last.deletedIds, [second.id, game.id]);
+  assert.equal((await request("PUT", { archive, revision: 5 })).status, 422);
+  const fresh = { ...game, id: "new-offline-game" };
+  assert.equal((await request("POST", { game: fresh, revision: 5 })).status, 200);
+  assert.deepEqual(read("A").deletedIds, last.deletedIds);
+  actor = "B";
+  assert.equal((await request("POST", { game: second, revision: 0 })).status, 200);
+  actor = "A";
   assert.equal((await request("DELETE")).status, 200);
+  assert.deepEqual(read("A").deletedIds, []);
   assert.equal((await (await request()).json()).archive, null);
   actor = null;
   assert.equal((await request()).status, 401);

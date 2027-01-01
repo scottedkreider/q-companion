@@ -207,9 +207,18 @@ document.addEventListener("DOMContentLoaded", () => {
       render();
       return true;
     },
-    onChange() { QCCloud.refresh(); },
+    onChange() { QCCloud.refresh(); refreshDeleteControls(); },
   });
-  window.addEventListener("qc-archive-refresh", () => {
+  window.addEventListener("qc-archive-refresh", ({ detail: { removed } }) => {
+    for (const id of removed) QCBoardImage.cache(QCAccount.scope(), id, "delete").catch(() => {});
+    if (removed.includes(state.recordedGameId)) {
+      state.recordedGameId = null;
+      persist();
+    }
+    if (removed.includes(state.historySelectedId) && ["historyDetail", "editHistoryNotes"].includes(state.screen)) {
+      setState({ screen: "history", historySelectedId: null, deleteHistoryArmedId: null, returnScreen: "history" });
+      return;
+    }
     if (state.screen === "history") render();
   });
 });
@@ -287,6 +296,7 @@ function render(options = {}) {
   if (state.screen === "historyDetail") renderHistoryDetail(app);
   if (state.screen === "editHistoryNotes") renderEditHistoryNotes(app);
   QCCloud.refresh();
+  refreshDeleteControls();
   if (["start","history"].includes(state.screen)) queueMicrotask(() => QCBackup.resumeScope());
   document.querySelectorAll("[data-action='main-menu']").forEach((button) => {
     button.addEventListener("click", goToMainMenu);
@@ -1043,15 +1053,30 @@ function renderHistoryDeleteControls(game) {
     return `<button class="subtle-history-action delete-history-control" data-action="arm-delete-history">Delete Saved Game</button>`;
   }
 
-  const alsoCloud = ["saved", "changed"].includes(QCBackup.gameState(game));
   return `
     <div class="end-game-confirm history-delete-confirm">
-      <p class="muted">${alsoCloud ? "Delete from this browser and your account?" : "Delete from this browser?"}</p>
+      <p class="muted" data-delete-prompt></p>
       <button class="ghost" data-action="cancel-delete-history">Keep Saved Game</button>
-      <button class="danger" data-action="confirm-delete-history" data-delete-cloud="${alsoCloud}">Delete</button>
+      <button class="danger" data-action="confirm-delete-history" disabled>Delete</button>
       <p class="muted" data-history-delete-status role="status" hidden></p>
     </div>
   `;
+}
+
+function refreshDeleteControls() {
+  const button = document.querySelector("[data-action='confirm-delete-history']");
+  if (!button) return;
+  const game = GAME_ARCHIVE_ADAPTER.find(state.historySelectedId);
+  const status = QCBackup.status();
+  const account = !!QCAccount.scope();
+  const unknown = account && !status.ready;
+  const cloud = game && ["saved", "changed"].includes(QCBackup.gameState(game));
+  const prompt = button.parentElement.querySelector("[data-delete-prompt]");
+  if (unknown) prompt.textContent = status.note || (status.busy ? "Checking cloud history…" : "Connect and sign in to check this game before deleting.");
+  else if (cloud && !navigator.onLine) prompt.textContent = "Reconnect to delete this game from your account.";
+  else prompt.textContent = cloud ? "Delete from this browser and your account?" : "Delete from this browser?";
+  button.dataset.deleteCloud = String(cloud);
+  button.disabled = !game || unknown || (account && status.busy) || (cloud && !navigator.onLine);
 }
 
 function renderScoreEditDialog() {
@@ -1110,6 +1135,11 @@ async function deleteHistoryGame(gameId, button) {
     return;
   }
   if (owner !== QCAccount.scope()) return;
+  // A confirmed cloud deletion already removed the local game during reconciliation.
+  if (!GAME_ARCHIVE_ADAPTER.find(gameId)) {
+    QCBackup.schedule();
+    return;
+  }
   if (!GAME_ARCHIVE_ADAPTER.delete(gameId)) {
     button.disabled = false;
     return;

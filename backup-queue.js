@@ -74,10 +74,15 @@
     const remote = saved.archive ? format.validate(saved.archive) : emptyArchive;
     const fingerprints = new Map(remote.games.map(game => [game.id, format.canonical(game)]));
     const local = storage.read(account);
+    // Absence alone can also mean a new offline game. Only explicit deletions win.
+    const deleted = new Set(saved.deletedIds);
+    const removed = local.games.filter(game => deleted.has(game.id)).map(game => game.id);
+    const retained = { schemaVersion: 1, games: local.games.filter(game => !deleted.has(game.id)) };
     const merged = recover && remote.games.length
-      ? format.merge({ schemaVersion: 1, games: local.games }, remote)
-      : { archive: { schemaVersion: 1, games: local.games }, added: 0 };
+      ? format.merge(retained, remote)
+      : { archive: retained, added: 0 };
     const pending = new Map(local.pendingBoards);
+    for (const id of pending.keys()) if (deleted.has(id)) pending.delete(id);
     const cloud = new Map(remote.games.map(game => [game.id, game]));
     let refreshed = false;
     const games = merged.archive.games.map(game => {
@@ -102,13 +107,15 @@
     const matched = fingerprints.size === games.reduce((count, game) =>
       count + Number(fingerprints.get(game.id) === format.canonical(game)), 0);
     const revision = matched || acknowledged ? saved.revision : undefined;
-    if (merged.added || refreshed || JSON.stringify(local.pendingBoards) !== JSON.stringify([...pending]) ||
+    if (removed.length || merged.added || refreshed || JSON.stringify(local.pendingBoards) !== JSON.stringify([...pending]) ||
         (games.length && revision !== undefined && local.backupRevision !== revision)) {
       storage.saveGames(games, account, revision, [...pending]);
     }
     backup = saved;
     backedUpGames = fingerprints;
-    if (merged.added || refreshed) root.dispatchEvent(new Event("qc-archive-refresh"));
+    if (removed.length || merged.added || refreshed) {
+      root.dispatchEvent(new CustomEvent("qc-archive-refresh", { detail: { removed } }));
+    }
   }
 
   async function load(account) {
@@ -137,19 +144,19 @@
     }
   }
 
-  function resumeScope() {
+  function resumeScope(reload = false) {
     if (signingOut || user === undefined) return;
     try {
       const next = user?.id ?? "";
       if (storage.scope() !== next && onScope(next) === false) return;
-      if (user && !backup && !loading && navigator.onLine) void load(next);
+      if (user && (!backup || reload) && !loading && !busy && navigator.onLine) void load(next);
     } catch (error) {
       note = error.message;
       notify();
     }
   }
 
-  async function refresh() {
+  async function refresh(reload = false) {
     if (checking || signingOut || !identity?.available || storage.guestMode()) return;
     checking = true;
     try {
@@ -158,7 +165,7 @@
       if (started !== session || signingOut || storage.guestMode()) return;
       if (next?.id !== user?.id) resetCloud();
       user = next;
-      resumeScope();
+      resumeScope(reload);
     } catch {
       // An offline launch can still use the currently selected local history.
     } finally {
@@ -182,7 +189,7 @@
       return result;
     } catch (error) {
       if (started === session && owner() === account) {
-        if (error.status === 409) await load(account);
+        if (error.status === 409 || error.status === 422) await load(account);
         if (automatic && transient(error)) {
           flushAfterChange = true;
           retryDelay = Math.min(retryDelay * 2, 60000);
@@ -248,11 +255,11 @@
     const ready = () => { identity = root.QCIdentity; void refresh(); };
     if (root.QCIdentity) ready();
     else root.addEventListener("qc-identity-ready", ready, { once: true });
-    root.addEventListener("online", () => { void refresh(); schedule(); });
+    root.addEventListener("online", () => { void refresh(true); schedule(); });
     root.addEventListener("offline", notify);
-    root.addEventListener("pageshow", () => { void refresh(); schedule(); });
+    root.addEventListener("pageshow", event => { void refresh(event.persisted); schedule(); });
     root.document.addEventListener("visibilitychange", () => {
-      if (!root.document.hidden) { void refresh(); schedule(); }
+      if (!root.document.hidden) { void refresh(true); schedule(); }
     });
   }
 
@@ -320,11 +327,12 @@
       return saved;
     },
     deleteGame(gameId) {
+      if (!backup || busy || loading || signingOut || !navigator.onLine) return false;
       clearTimeout(timer);
       return change(async account => {
         const acknowledged = storage.read(account).backupRevision === backup.revision;
         const query = "?game=" + encodeURIComponent(gameId) + "&revision=" + backup.revision;
-        acceptBackup(account, await request(account, "DELETE", undefined, query), { acknowledged });
+        acceptBackup(account, await request(account, "DELETE", undefined, query), { acknowledged, recover: true });
         return true;
       });
     },
